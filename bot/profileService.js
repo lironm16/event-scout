@@ -91,7 +91,7 @@ async function setCommunityNotMember(telegramId, communityKey) {
 // Community picker snapshot: ✅ = `member` only; all checked → `{}` (default all).
 function communitiesFromPickerSelection(selectedKeys, existingCommunities = null) {
   const selected = new Set(selectedKeys || []);
-  const { COMMUNITY_CHIPS } = require("../lib/kidsWizardUi");
+  const { COMMUNITY_CHIPS } = require("../lib/communityChips");
   if (COMMUNITY_CHIPS.every((c) => selected.has(c.key))) {
     const prev =
       existingCommunities && typeof existingCommunities === "object"
