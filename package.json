@@ -21,7 +21,8 @@
     "city-api-scrape-dry": "node lib/cityApiScraper.js --dry-run",
     "dev": "./dev.sh",
     "dev:stop": "./dev.sh stop",
-    "test:pwa": "node --test lib/pwa-manifest.test.js"
+    "test:pwa": "node --test lib/pwa-manifest.test.js",
+    "export-catalog": "node jobs/exportCatalogCsv.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

@@ -242,7 +242,7 @@
   }
   let userHome = null; // { lat, lng, address } from the profile — distance/nav
   const eventsById = new Map(); // id → serialized event (for related lookups)
-  let catalogScope = "me";      // "me" (בשבילי) | "all" (כללי)
+  let catalogScope = "all";     // "me" (בשבילי) | "all" (כללי)
 
   // Server-side search state (sent to /api/events, which runs the bot's
   // full search engine). Light client refinement (type/tag/free-text) still
@@ -257,7 +257,7 @@
     proximity: false,
     available_only: false,
     unseen_only: false,
-    ignore_profile: false, // "כללי"
+    ignore_profile: true, // default כללי — full catalog; turn on ✨ בשבילי to narrow
   };
   let lastWindowLabel = null;
   let lastCanExtend = false;
@@ -389,6 +389,7 @@
   const CATALOG_PAGE = 24;
   let _catalogTotal = 0;        // full filtered count (for the "N אירועים" header)
   let _catalogUnseeded = false; // true when Firestore has zero events (not just filters)
+  let _catalogNarrowed = null; // { totalForYou, totalInAllMode } when בשבילי hides most
   let _catalogHasMore = false;  // server has more pages beyond what's loaded
   let _catalogLoadingMore = false;
   // Cache occurrence fetches (per id + window + all/limit) so toggling
@@ -417,6 +418,7 @@
     allEvents = body.events || [];
     _catalogTotal = body.total != null ? body.total : allEvents.length;
     _catalogUnseeded = !!body.catalogUnseeded;
+    _catalogNarrowed = body.catalogNarrowed || null;
     _catalogHasMore = !!body.hasMore;
     lastWindowLabel = body.window?.label_he || null;
     lastCanExtend = !!body.canExtend;
@@ -1081,7 +1083,11 @@
         }
       } else {
         if (icon) icon.textContent = "🔍";
-        if (text) text.textContent = "לא נמצאו אירועים תואמים — נסו «כולם» או הרחיבו סינון";
+        if (text) {
+          text.textContent = _catalogNarrowed
+            ? `במצב «✨ בשבילי» יש ${_catalogNarrowed.totalForYou} אירועים; ב«כולל» יש ${_catalogNarrowed.totalInAllMode}. כבו את בשבילי או הרחיבו קהל/מיקום בפרופיל.`
+            : "לא נמצאו אירועים תואמים — נסו «כולל» או הרחיבו סינון";
+        }
       }
     }
     if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
