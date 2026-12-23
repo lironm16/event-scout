@@ -1,0 +1,37 @@
+# Independent hourly ingest — same as `npm run check` / GET /api/cron/scrape.
+# Does not depend on Vercel traffic or user visits.
+name: Scrape events (hourly)
+
+on:
+  schedule:
+    # Top of every hour UTC (adjust for Israel: UTC+2/3)
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: event-scout-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Smarticket + city scrape
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npm run check
