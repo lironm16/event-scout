@@ -1968,10 +1968,9 @@
     // Lazy-init Leaflet map.
     if (!leafletMap) {
       leafletMap = L.map("mapContainer").setView([32.08, 34.81], 13);
-      // Muted grayscale basemap (CARTO Positron) so the event markers stand out.
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-        attribution: "© OpenStreetMap © CARTO",
-        subdomains: "abcd",
+      // OpenStreetMap tiles — no API key (CARTO basemaps sometimes show "API key required" in the browser).
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
         maxZoom: 19,
       }).addTo(leafletMap);
     } else {
