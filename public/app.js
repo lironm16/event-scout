@@ -30,6 +30,10 @@
   let searchTokens = []; // [{type:'name'|'tag'|'place', value}] — chosen autocomplete picks
   let currentView  = "list";  // "list" | "map"
   let leafletMap   = null;
+  let mapBaseLayer = null;
+  // Bump when changing tile URL so stale CARTO "API key required" tiles are dropped.
+  const MAP_TILES_REV = 2;
+  const MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   let tagDrilldown = null;
   const interestedIds = new Set();
   const watchedIds = new Set();
@@ -1963,19 +1967,48 @@
     } catch (_) { /* keep client-side subset */ }
   };
 
-  // ── Map view ──────────────────────────────────────────────────────────
-  function renderMap(events) {
-    // Lazy-init Leaflet map.
+  function destroyLeafletMap() {
+    if (leafletMap) {
+      try {
+        leafletMap.remove();
+      } catch (_) {
+        /* ignore */
+      }
+      leafletMap = null;
+      mapBaseLayer = null;
+    }
+    const el = document.getElementById("mapContainer");
+    if (el) el.innerHTML = "";
+  }
+
+  function ensureLeafletMap() {
+    if (typeof L === "undefined") {
+      resultsMeta.textContent = "לא נטענה ספריית המפה — רעננו את הדף";
+      return false;
+    }
+    const revKey = "esMapTilesRev";
+    const storedRev = sessionStorage.getItem(revKey);
+    if (leafletMap && storedRev !== String(MAP_TILES_REV)) {
+      destroyLeafletMap();
+    }
     if (!leafletMap) {
       leafletMap = L.map("mapContainer").setView([32.08, 34.81], 13);
-      // OpenStreetMap tiles — no API key (CARTO basemaps sometimes show "API key required" in the browser).
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      mapBaseLayer = L.tileLayer(MAP_TILE_URL, {
         attribution: "© OpenStreetMap",
         maxZoom: 19,
       }).addTo(leafletMap);
+      sessionStorage.setItem(revKey, String(MAP_TILES_REV));
     } else {
-      leafletMap.eachLayer((l) => { if (l instanceof L.Marker) leafletMap.removeLayer(l); });
+      leafletMap.eachLayer((l) => {
+        if (l instanceof L.Marker) leafletMap.removeLayer(l);
+      });
     }
+    return true;
+  }
+
+  // ── Map view ──────────────────────────────────────────────────────────
+  function renderMap(events) {
+    if (!ensureLeafletMap()) return;
 
     const withCoords = events.filter((e) => e._lat && e._lng);
     if (!withCoords.length) {
