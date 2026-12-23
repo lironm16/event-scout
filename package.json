@@ -4,7 +4,7 @@
   "description": "Event tracker that monitors Smarticket events and syncs with Supabase",
   "main": "bot/telegramBot.js",
   "engines": {
-    "node": ">=20 <21"
+    "node": "26.x"
   },
   "scripts": {
     "start": "node bot/telegramBot.js",
