@@ -1,7 +1,6 @@
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 const axios = require("axios");
 const { Telegraf } = require("telegraf");
-const { createClient } = require("@supabase/supabase-js");
 const { isFutureOrToday, isAdminEntry, isServiceEntry, isTestEntry } = require("../lib/timeContext");
 const { runCleanup } = require("../lib/archiveService");
 const { ensureLocationKey, resolvePending } = require("../lib/locationResolver");
@@ -14,10 +13,7 @@ const sentry = require("../lib/sentry");
 // process (the bot). Lets `npm run check` standalone also report.
 sentry.init();
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+const supabase = require("../lib/supabase");
 
 const bot = process.env.TELEGRAM_TOKEN
   ? new Telegraf(process.env.TELEGRAM_TOKEN)

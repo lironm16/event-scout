@@ -1,13 +1,9 @@
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 const axios = require("axios");
 const cheerio = require("cheerio");
-const { createClient } = require("@supabase/supabase-js");
 const { TENANTS, DEFAULT_SOURCE } = require("../lib/sourceUrls");
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+const supabase = require("../lib/supabase");
 
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const BATCH_SIZE = 10;

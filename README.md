@@ -1,6 +1,16 @@
 # Event Scout
 
-Monitors Smarticket events and syncs ticket data to Supabase. Detects when sold-out events get new tickets.
+Monitors Smarticket events, syncs ticket data, and alerts families via Telegram and (optionally) a standalone web PWA with push notifications. **Primary database:** Firestore (file-backed `DATA_DIR` for local dev) — same style as [my-hollaween-app](https://github.com/lironm16/my-hollaween-app). Legacy Supabase remains supported via `EVENT_SCOUT_DB=supabase`.
+
+### Firestore + local dev
+
+1. **Production / Vercel:** set `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (or `FIREBASE_SERVICE_ACCOUNT_JSON`).
+2. **Local:** `DATA_DIR=./data` in `.env.local` — tables persist under `data/event-scout-db.json` without touching cloud Firestore.
+3. **Migrate from Supabase once:** `npm run migrate:firestore` (requires both Supabase and Firestore/DATA_DIR).
+
+### Deploy web catalog on Vercel
+
+The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect the GitHub repo; set the same env vars as Railway for Supabase/Firebase, Gemini, VAPID keys, etc. The catalog is served at `/` and `/miniapp` (Telegram Mini App path unchanged).
 
 ## Setup
 

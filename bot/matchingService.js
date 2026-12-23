@@ -1,5 +1,5 @@
 const { GoogleGenerativeAI, SchemaType } = require("@google/generative-ai");
-const { createClient } = require("@supabase/supabase-js");
+const supabase = require("../lib/supabase");
 const { todayISO, todayHumanEN, isAdminEntry, isEventInPast, currentTimeHHMM } = require("../lib/timeContext");
 const { getMutedKeys, isEventMuted } = require("../lib/muteService");
 const {
@@ -16,10 +16,6 @@ const { getBookingUrl } = require("../lib/sourceUrls");
 const { displayLocationText } = require("../lib/locationStore");
 
 const genai = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 const MATCH_SCHEMA = {
   type: SchemaType.OBJECT,
