@@ -1,0 +1,3 @@
+# Railway / local Docker — not used on Vercel (serverless api/index.js).
+Dockerfile
+.dockerignore
