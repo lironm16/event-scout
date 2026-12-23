@@ -17,11 +17,18 @@ Deploy the repo on **Railway** using the root `Dockerfile`. The container runs `
 | **Interval** | **60–300 s** jitter (`SCRAPE_MIN_INTERVAL_S` / `SCRAPE_MAX_INTERVAL_S`) |
 | **Each cycle** | `api/check` → `api/enrich` → Gemini batch (`enrichPendingEvents`) |
 
-**Railway env** (same Firebase + `GEMINI_API_KEY` as Vercel):
+**Railway env** on the **scrape worker service** (not Vercel — Railway does not inherit Vercel vars):
 
-- `FIREBASE_SERVICE_ACCOUNT_JSON` (or split `FIREBASE_*` keys)
-- `GEMINI_API_KEY` (enrichment)
-- Optional timing overrides — see `.env.example`
+| Variable | Required |
+|----------|----------|
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | **Yes** — paste the full JSON from Firebase → Project settings → Service accounts (same value as on Vercel) |
+| `GEMINI_API_KEY` | Recommended (enrichment) |
+
+Or split: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (`\n` in the key as literal `\n`).
+
+Old Railway vars such as `SUPABASE_URL` are **not** used anymore.
+
+Optional timing — see `.env.example` (`SCRAPE_*`).
 
 **Smarticket date range:** from **today** forward with **no 45-day cap**. The API still requires an `end` date; default is **~3 years** ahead (`SCRAPE_LOOKAHEAD_DAYS=0` or unset). Set `SCRAPE_LOOKAHEAD_DAYS=90` only if you want a shorter fetch.
 

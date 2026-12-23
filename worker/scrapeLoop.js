@@ -15,7 +15,12 @@ sentry.init();
 
 const http = require("http");
 const { DateTime } = require("luxon");
-const { runScrapeCycle } = require("../lib/scrapeCycle");
+const { firebaseAdminConfigured } = require("../lib/firebaseAdminConfigured");
+
+function runScrapeCycle() {
+  const { runScrapeCycle: cycle } = require("../lib/scrapeCycle");
+  return cycle();
+}
 
 const SCRAPE_MIN_S = parseInt(process.env.SCRAPE_MIN_INTERVAL_S || "60", 10);
 const SCRAPE_MAX_S = parseInt(process.env.SCRAPE_MAX_INTERVAL_S || "300", 10);
@@ -109,6 +114,15 @@ process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
 startHealthServer();
+
+if (!firebaseAdminConfigured()) {
+  console.error(
+    "[Worker] Missing Firebase Admin on Railway — add variable FIREBASE_SERVICE_ACCOUNT_JSON " +
+      "(full JSON, same as Vercel) or FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY. " +
+      "Variables must be on this service (Worker), not only on Vercel.",
+  );
+  process.exit(1);
+}
 
 console.log(
   `[Worker] Scrape window ${ACTIVE_START_HOUR}:00–${ACTIVE_END_HOUR}:00 Jerusalem, ` +
