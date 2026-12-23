@@ -224,7 +224,7 @@
   const eventsById = new Map(); // id → serialized event (for related lookups)
   let catalogScope = "me";      // "me" (בשבילי) | "all" (כללי)
 
-  // Server-side search state (sent to /miniapp/events, which runs the bot's
+  // Server-side search state (sent to /api/events, which runs the bot's
   // full search engine). Light client refinement (type/tag/free-text) still
   // runs on the returned set in applyFilters().
   const serverSearch = {
