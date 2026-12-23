@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <title>אירועים ברמת גן</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <!-- Leaflet for map view -->
@@ -46,8 +52,48 @@
     </button>
     <button class="filter-toggle-btn" id="savedLink" type="button" title="השמורים שלי">⭐</button>
     <button class="filter-toggle-btn" id="profileBtn" type="button" title="הפרופיל שלי">👤</button>
+    <button class="filter-toggle-btn pwa-install-btn" id="pwaInstallBtn" type="button" title="התקנת האפליקציה" aria-label="התקנת האפליקציה">⬇️</button>
   </div>
 </header>
+
+<div class="pwa-install-backdrop" id="pwaInstallBackdrop" hidden></div>
+<div class="pwa-install-sheet" id="pwaInstallSheet" hidden>
+  <div class="pwa-install-handle"></div>
+  <div class="pwa-install-header">
+    <span>התקנה על המסך הבית</span>
+    <button type="button" class="pwa-install-close" id="pwaInstallClose" aria-label="סגור">✕</button>
+  </div>
+  <div class="pwa-install-body">
+    <p class="pwa-install-intro">התקנה = קיצור דרך על המסך הבית. אין צורך בחנות אפליקציות.</p>
+    <section data-pwa-android hidden>
+      <h3>אנדרואיד (Chrome)</h3>
+      <ol class="pwa-install-steps">
+        <li>פתחו את האתר ב-<strong>Chrome</strong> (לא דפדפן אחר).</li>
+        <li>לחצו <strong>⋮</strong> (תפריט) → <strong>הוספה למסך הבית</strong> או <strong>התקנת אפליקציה</strong>.</li>
+        <li>אשרו. הקיצור ייפתח ב-Chrome — כך נמנעים מרוב חסימות של Play Protect.</li>
+      </ol>
+      <p class="pwa-install-note">אם מופיע כפתור הורדה בראש המסך וזה נחסם — השתמשו בתפריט ⋮ במקום.</p>
+      <button type="button" class="btn btn-secondary pwa-try-native" id="pwaTryNativeInstall">נסיון התקנה מהירה (Chrome)</button>
+    </section>
+    <section data-pwa-ios hidden>
+      <h3>אייפון (Safari)</h3>
+      <ol class="pwa-install-steps">
+        <li>ב-Safari לחצו <strong>שיתוף</strong> (חץ מריבוע).</li>
+        <li>גללו ובחרו <strong>הוספה למסך הבית</strong>.</li>
+        <li>לחצו <strong>הוסף</strong>.</li>
+      </ol>
+    </section>
+    <section class="pwa-play-protect" data-pwa-play-protect hidden>
+      <h3>Google Play Protect חוסם?</h3>
+      <p>לפעמים מופיעה הודעה <strong>אפליקציה לא בטוחה נחסמה</strong> בהתקנה מהירה (WebAPK).</p>
+      <ol class="pwa-install-steps">
+        <li>לחצו <strong>פרטים נוספים</strong> → <strong>הבנתי</strong> (אם מוצג).</li>
+        <li>אם כבר מותקן גרסה ישנה: <strong>הגדרות → אפליקציות</strong> → מחקו את Event Scout / הדפדפן הקצר → נסו שוב דרך <strong>⋮ → הוספה למסך הבית</strong>.</li>
+        <li>העדיפו תמיד את הוספה למסך הבית מהתפריט — לא חנות Play.</li>
+      </ol>
+    </section>
+  </div>
+</div>
 
 <!-- Sort backdrop -->
 <div class="filter-backdrop" id="sortBackdrop"></div>
@@ -300,6 +346,7 @@
   </div>
 </div>
 
+<script src="pwa-install.js?v=20261223"></script>
 <script src="app.js?v=20260617t"></script>
 <script src="profile.js?v=20260617t"></script>
 </body>
