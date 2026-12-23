@@ -371,6 +371,7 @@
   // Server-side pagination state (catalog infinite scroll).
   const CATALOG_PAGE = 24;
   let _catalogTotal = 0;        // full filtered count (for the "N אירועים" header)
+  let _catalogUnseeded = false; // true when Firestore has zero events (not just filters)
   let _catalogHasMore = false;  // server has more pages beyond what's loaded
   let _catalogLoadingMore = false;
   // Cache occurrence fetches (per id + window + all/limit) so toggling
@@ -398,6 +399,7 @@
     (body.watchedIds || []).forEach((id) => watchedIds.add(id));
     allEvents = body.events || [];
     _catalogTotal = body.total != null ? body.total : allEvents.length;
+    _catalogUnseeded = !!body.catalogUnseeded;
     _catalogHasMore = !!body.hasMore;
     lastWindowLabel = body.window?.label_he || null;
     lastCanExtend = !!body.canExtend;
@@ -1054,9 +1056,15 @@
       if (savedOnly) {
         if (icon) icon.textContent = "⭐";
         if (text) text.textContent = "עדיין לא שמרת אירועים — לחצי על ⭐ באירוע כדי לשמור אותו כאן";
+      } else if (_catalogUnseeded) {
+        if (icon) icon.textContent = "📭";
+        if (text) {
+          text.textContent =
+            "עדיין אין אירועים בשרת — הריצו npm run check מהמחשב (עם אותם פרטי Firebase כמו ב-Vercel) כדי למלא את הקטלוג.";
+        }
       } else {
         if (icon) icon.textContent = "🔍";
-        if (text) text.textContent = "לא נמצאו אירועים תואמים";
+        if (text) text.textContent = "לא נמצאו אירועים תואמים — נסו «כולם» או הרחיבו סינון";
       }
     }
     if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
