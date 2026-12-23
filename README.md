@@ -1,24 +1,47 @@
 # Event Scout
 
-Standalone **web PWA** for family events in Israel: Firebase sign-in, preferences and saved events in **Firestore**, hosted on **Vercel**. **Ingest is separate from the website:** Smarticket + city data are updated by a scheduled scrape (not when users open the app).
+Standalone **web PWA** for family events in Israel: Firebase sign-in, preferences and saved events in **Firestore**, hosted on **Vercel**. **Ingest is separate from the catalog** — a long-running **scrape worker** (Railway) updates Firestore on the same schedule the Telegram bot used.
 
 ### Firestore
 
 1. Firebase Console → **Firestore** → create DB (e.g. Tel Aviv `me-west1`).
 2. Vercel env: `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON` (or split `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY`), plus web app vars (`FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`, …).
-3. **Events (scheduled ingest):**
-   - **GitHub Actions (recommended):** add repo secret `FIREBASE_SERVICE_ACCOUNT_JSON` (same JSON as Vercel). Workflow `.github/workflows/scrape-hourly.yml` runs **`npm run check` every hour** — fully independent of Vercel.
-   - **Vercel Cron:** `vercel.json` calls `GET /api/cron/scrape` hourly (needs Firebase env on Vercel; max ~5 min per run on Pro). Optional `CRON_SECRET` for manual triggers: `Authorization: Bearer …`.
-   - **One-time / manual:** `npm run check` locally with Firebase in `.env`.
 
-4. **Web push (optional):** `npx web-push generate-vapid-keys` → set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` on Vercel. Users tap 🔔 after sign-in.
+### Scheduled ingest (Railway — primary)
+
+Deploy the repo on **Railway** using the root `Dockerfile`. The container runs `worker/scrapeLoop.js`:
+
+| Phase | What |
+|--------|------|
+| **Window** | **08:00–22:00** Israel (env `SCRAPE_ACTIVE_*`) |
+| **Interval** | **60–300 s** jitter (`SCRAPE_MIN_INTERVAL_S` / `SCRAPE_MAX_INTERVAL_S`) |
+| **Each cycle** | `api/check` → `api/enrich` → Gemini batch (`enrichPendingEvents`) |
+
+**Railway env** (same Firebase + `GEMINI_API_KEY` as Vercel):
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON` (or split `FIREBASE_*` keys)
+- `GEMINI_API_KEY` (enrichment)
+- Optional timing overrides — see `.env.example`
+
+**Smarticket date range:** from **today** forward with **no 45-day cap**. The API still requires an `end` date; default is **~3 years** ahead (`SCRAPE_LOOKAHEAD_DAYS=0` or unset). Set `SCRAPE_LOOKAHEAD_DAYS=90` only if you want a shorter fetch.
+
+Health: `GET /health` on Railway `PORT`.
+
+**Fallback:** Vercel Cron hits `GET /api/cron/scrape` hourly (check only, ~5 min max). GitHub Actions workflow is optional.
+
+**One-off:** `npm run check` locally with Firebase in `.env`.
+
+### Web push (optional)
+
+`npx web-push generate-vapid-keys` → `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` on **Vercel**. Users tap 🔔 after sign-in.
 
 ### Local
 
 ```bash
 npm install
 cp .env.example .env   # fill Firebase; optional DATA_DIR=./data for offline tables
-npm run check          # scrape into Firestore / DATA_DIR
+npm run worker         # long-running scrape loop (like Railway)
+npm run check          # single scrape pass
 npm start              # catalog on http://localhost:3000
 ```
 
@@ -29,5 +52,3 @@ npm start              # catalog on http://localhost:3000
 ### Web auth
 
 Firebase Console → **Authentication** → Google / Facebook / Email link. Add your Vercel host under **Authorized domains**.
-
-Legacy **Telegram bot** and **Supabase** backends have been removed from this repo.

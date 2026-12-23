@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node lib/oauthServer.js",
     "check": "node api/check.js",
+    "worker": "node worker/scrapeLoop.js",
     "enrich": "node api/enrich.js",
     "expire": "node jobs/expireTickets.js",
     "warm-locations": "node jobs/warmLocations.js",

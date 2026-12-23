@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+.env
+.env.*
+!.env.example
+data
+*.md
+!README.md
+.cursor
+/opt

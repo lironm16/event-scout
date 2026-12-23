@@ -13,18 +13,7 @@ const sentry = require("../lib/sentry");
 sentry.init();
 
 const supabase = require("../lib/supabase");
-
-const LOOKAHEAD_DAYS = 45;
-
-function buildDateRange() {
-  const today = new Date();
-  const end = new Date(today);
-  end.setDate(end.getDate() + LOOKAHEAD_DAYS);
-  return {
-    start: today.toISOString().split("T")[0],
-    end: end.toISOString().split("T")[0],
-  };
-}
+const { buildDateRange } = require("../lib/scrapeDateRange");
 
 // Pull events from a single tenant's calendar endpoint. Smarticket has
 // historically returned `result` as either an array OR an object with
@@ -384,18 +373,17 @@ async function notifyWatchers(_event) {
   // Per-event watcher push (Telegram) removed — catalog uses web push when configured.
 }
 
-// Compare the set of Smarticket IDs seen in this scrape cycle against
-// every non-archived Smarticket event whose date falls within the same
-// 45-day window. Any event that is in the DB but absent from the feed
-// has been deleted on Smarticket's side and should be archived.
+// Compare Smarticket IDs seen this cycle against non-archived rows whose
+// date falls in the same calendar fetch window (today → far horizon).
+// Missing from the feed ⇒ likely removed on Smarticket's side → archive.
 //
 // Also archives any Smarticket event with date IS NULL — these are
 // payment/placeholder rows that Smarticket exposes as events but have
 // no real date. isFutureOrToday() already filters them from new upserts;
 // this call cleans up any that slipped through in earlier scrape cycles.
 //
-// The window guard is essential: events beyond LOOKAHEAD_DAYS are simply
-// not yet returned by the calendar API — we must not archive them.
+// The window guard matches buildDateRange(): only archive "dropped" rows
+// we actually attempted to fetch this cycle (not ancient out-of-range stubs).
 //
 // Called at the end of upsertEvents so the seenIds set is already fully
 // populated (after all filter/skip decisions).
