@@ -30,6 +30,9 @@
   }
 
   async function ensureInitData(maxWaitMs = 800) {
+    if (window.EventScoutCatalogAuth?.ensureInitData) {
+      return window.EventScoutCatalogAuth.ensureInitData(maxWaitMs);
+    }
     const deadline = Date.now() + maxWaitMs;
     do {
       const { initData } = readInitDataOnce();
@@ -40,6 +43,9 @@
   }
 
   function catalogAuthErrorMessage() {
+    if (window.EventScoutCatalogAuth?.catalogAuthErrorMessage) {
+      return window.EventScoutCatalogAuth.catalogAuthErrorMessage();
+    }
     const { hasSdk } = readInitDataOnce();
     if (!hasSdk) {
       return "פתחי את הקטלוג מתוך אפליקציית טלגרם (לא בדפדפן נפרד) — מהכפתור «📅 פתיחת קטלוג» בבוט.";
@@ -48,6 +54,14 @@
       "לא התקבלה הזדהות מטלגרם. סגרי את הקטלוג ופתחי שוב מהכפתור «📅 פתיחת קטלוג» בבוט " +
       "(או מהכפתור ליד שדה ההקלדה). אם זה חוזר — ודאי שב-BotFather הוגדר דומיין ל-Mini App."
     );
+  }
+
+  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
+
+  async function catalogSessionReady() {
+    INIT_DATA = await ensureInitData();
+    if (INIT_DATA) return true;
+    return Boolean(await window.EventScoutCatalogAuth?.hasSession?.());
   }
 
   // ── State ────────────────────────────────────────────────────────────
@@ -74,15 +88,15 @@
   // only in localStorage, so existing local bookmarks aren't lost.
   async function syncSavedFromServer() {
     try {
-      if (!INIT_DATA) INIT_DATA = await ensureInitData();
-      const res = await fetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
+      if (!(await catalogSessionReady())) return;
+      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
       const serverIds = (await res.json()).ids || [];
       const migrated = (() => { try { return localStorage.getItem("saved_migrated_v1") === "1"; } catch { return false; } })();
       if (!migrated) {
         // FIRST run only: push any local-only bookmarks up, then mark migrated.
         const localOnly = [...savedIds].filter((id) => !serverIds.includes(id));
         if (localOnly.length) {
-          await fetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventIds: localOnly }) }).catch(() => {});
+          await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventIds: localOnly }) }).catch(() => {});
         }
         savedIds = new Set([...serverIds.map(Number), ...localOnly.map(Number)]);
         try { localStorage.setItem("saved_migrated_v1", "1"); } catch (_) {}
@@ -116,8 +130,8 @@
     // server-authoritative GET drops the just-added event.
     _savePending = (async () => {
       try {
-        if (!INIT_DATA) INIT_DATA = await ensureInitData();
-        const r = await fetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId: id, saved: nowSaved }) });
+      if (!(await catalogSessionReady())) return;
+      const r = await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId: id, saved: nowSaved }) });
         if (!r.ok) throw new Error("save " + r.status, { cause: r.status });
       } catch (err) {
         // Revert the optimistic UI so the user sees it didn't stick.
@@ -191,12 +205,11 @@
     // 2) Revalidate against the server in the background; only re-render if the
     //    set actually changed (so a return visit shows no visible refresh).
     try {
-      if (!INIT_DATA) INIT_DATA = await ensureInitData();
-      if (!INIT_DATA) { if (!painted) showError(catalogAuthErrorMessage()); return; }
+      if (!(await catalogSessionReady())) { if (!painted) showError(catalogAuthErrorMessage()); return; }
       // Wait for any in-flight star toggle to land first, so the GET reflects it
       // (otherwise the server-authoritative set drops a just-added event).
       try { await _savePending; } catch (_) {}
-      const res = await fetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
+      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
       const ids = (await res.json()).ids || [];
       savedIds = new Set(ids.map(Number)); persistSaved();
       // Reuse already-cached/known event objects; only fetch the truly missing —
@@ -207,7 +220,7 @@
       const missing = [...savedIds].filter((id) => !have.has(id) && !deadIds.has(id));
       // No includeArchived → archived (passed) events return null and drop out.
       const fetched = await Promise.all(missing.map((id) =>
-        fetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id, noseries: "1" })}`)
+        doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id, noseries: "1" })}`)
           .then((r) => r.json()).then((j) => j.event).catch(() => null)));
       missing.forEach((id, i) => { const ev = fetched[i]; if (ev) have.set(Number(ev.id), ev); else deadIds.add(Number(id)); });
       try { sessionStorage.setItem("savedDeadIds_v1", JSON.stringify([...deadIds])); } catch (_) {}
@@ -479,7 +492,7 @@
     serverSearch.ignore_profile = ignoreProfile;
     const qs = buildSearchQuery(extra);
     serverSearch.ignore_profile = saved;
-    const res = await fetch(`${API_PREFIX}/events?${qs}`);
+    const res = await doFetch(`${API_PREFIX}/events?${qs}`);
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || `שגיאה ${res.status}`);
     return body;
@@ -533,8 +546,7 @@
     // filter/sort/chip change is pure client-side refinement — no refetch, no
     // flash. Only the very first load (allEvents empty) hits the server.
     if (savedView()) return allEvents.length ? applyFilters() : loadSavedPage();
-    INIT_DATA = await ensureInitData();
-    if (!INIT_DATA) {
+    if (!(await catalogSessionReady())) {
       showError(catalogAuthErrorMessage());
       return;
     }
@@ -564,8 +576,8 @@
 
   // ── Signal to server (מעניין אותי / לא מתאים) ──────────────────────
   async function sendSignal(eventId, signal) {
-    if (!INIT_DATA) return;
-    await fetch(`${API_PREFIX}/signal`, {
+    if (!(await catalogSessionReady())) return;
+    await doFetch(`${API_PREFIX}/signal`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ initData: INIT_DATA, eventId, signal }),
@@ -1506,7 +1518,7 @@
     const menu = document.getElementById(`fb-${eventId}`);
     if (menu) menu.hidden = true;
     try {
-      await fetch(`${API_PREFIX}/feedback`, {
+      await doFetch(`${API_PREFIX}/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData: INIT_DATA, eventId, reason }),
@@ -1521,7 +1533,7 @@
     const menu = document.getElementById(`fb-${eventId}`);
     if (menu) menu.hidden = true;
     try {
-      await fetch(`${API_PREFIX}/exclude-place`, {
+      await doFetch(`${API_PREFIX}/exclude-place`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData: INIT_DATA, eventId }),
@@ -1535,7 +1547,7 @@
     const now = !watchedIds.has(eventId);
     btn.disabled = true;
     try {
-      const res = await fetch(`${API_PREFIX}/watch`, {
+      const res = await doFetch(`${API_PREFIX}/watch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData: INIT_DATA, eventId, watch: now }),
@@ -1624,7 +1636,7 @@
       // count → skip the slow server-side getAllEvents scan with noseries=1.
       const qp = { initData: INIT_DATA, id: eventId };
       if (opts.hideOccurrences) qp.noseries = "1";
-      const res = await fetch(`${API_PREFIX}/event?${new URLSearchParams(qp)}`);
+      const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams(qp)}`);
       renderInto((await res.json()).event);
     } catch (_) {
       body.innerHTML = `<div class="card-description" style="padding:16px">שגיאה בטעינה.</div>`;
@@ -1675,7 +1687,7 @@
 
     let ev = cached || null;
     if (!ev) {
-      try { ev = (await (await fetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`)).json()).event; }
+      try { ev = (await (await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`)).json()).event; }
       catch (_) { ev = null; }
     }
     if (!ev) { body.innerHTML = `<div class="ss-loading">שגיאה בטעינה.</div>`; return; }
@@ -1730,13 +1742,13 @@
       }
       const jobs = [];
       if (Object.keys(patch).length) {
-        jobs.push(fetch(`${API_PREFIX}/profile`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, patch }) }));
+        jobs.push(doFetch(`${API_PREFIX}/profile`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, patch }) }));
       }
       if (sel.some((c) => c.dataset.kind === "place")) {
-        jobs.push(fetch(`${API_PREFIX}/exclude-place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId }) }));
+        jobs.push(doFetch(`${API_PREFIX}/exclude-place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId }) }));
       }
       // Always log a hide for this event (covers "just this one" + any choice).
-      jobs.push(fetch(`${API_PREFIX}/feedback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId, reason: "not_interested" }) }));
+      jobs.push(doFetch(`${API_PREFIX}/feedback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId, reason: "not_interested" }) }));
       // Close IMMEDIATELY (optimistic) — don't wait for the network, or a slow
       // request leaves the sheet stuck open on "מחיל…". The writes run in the
       // background; the list refreshes once they settle.
@@ -1759,7 +1771,7 @@
     box.hidden = false;
     box.innerHTML = `<div class="card-description" style="padding:10px">טוען…</div>`;
     try {
-      const res = await fetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`);
+      const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`);
       const ev = (await res.json()).event;
       box.innerHTML = "";
       if (!ev) { box.innerHTML = `<div class="card-description" style="padding:10px">האירוע לא נמצא.</div>`; return; }
@@ -1835,7 +1847,7 @@
     const key = `${eventId}|${JSON.stringify(params)}`;
     if (occCache.has(key)) return occCache.get(key);
     const qs = new URLSearchParams({ initData: INIT_DATA, id: eventId, ...params });
-    const res = await fetch(`${API_PREFIX}/occurrences?${qs}`);
+    const res = await doFetch(`${API_PREFIX}/occurrences?${qs}`);
     const data = await res.json();
     occCache.set(key, data);
     return data;
@@ -1974,7 +1986,7 @@
     try {
       // Pull the FULL programme (incl. children not in the current results) so
       // the filter shows everything, not just what was already loaded.
-      const res = await fetch(`${API_PREFIX}/umbrella?${new URLSearchParams({ initData: INIT_DATA, slug })}`);
+      const res = await doFetch(`${API_PREFIX}/umbrella?${new URLSearchParams({ initData: INIT_DATA, slug })}`);
       const fetched = (await res.json()).events || [];
       const known = new Set(allEvents.map((e) => e.id));
       const added = fetched.filter((e) => !known.has(e.id));
@@ -2558,7 +2570,7 @@
       const body = { eventId: _reportEventId, issueType: _reportIssueType, note: reportNote.value.trim() || undefined };
       const initData = window.Telegram?.WebApp?.initData;
       if (initData) body.initData = initData;
-      const res = await fetch(`${API_PREFIX}/report`, {
+      const res = await doFetch(`${API_PREFIX}/report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

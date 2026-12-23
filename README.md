@@ -12,6 +12,17 @@ Monitors Smarticket events, syncs ticket data, and alerts families via Telegram 
 
 The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect the GitHub repo; set the same env vars as Railway for Supabase/Firebase, Gemini, VAPID keys, etc. The catalog is served at `/` and `/miniapp` (Telegram Mini App path unchanged).
 
+### Web sign-in (sync profile & saved events across devices)
+
+When the catalog is opened in a normal browser or installed PWA (not inside Telegram), users can sign in with **Google** or an **email magic link** (Firebase Auth). Profiles are stored in Firestore with an `auth_uid` and a synthetic `telegram_id` (`web_…`) so the existing Mini App APIs work unchanged.
+
+1. In [Firebase Console](https://console.firebase.google.com/) → **Authentication** → Sign-in method: enable **Google** and **Email link**.
+2. Add your Vercel domain under **Authorized domains**.
+3. Set server env: `FIREBASE_PROJECT_ID`, service account creds, plus **`FIREBASE_WEB_API_KEY`** and **`FIREBASE_WEB_APP_ID`** (from Project settings → Web app). Optional: `FIREBASE_AUTH_DOMAIN`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`.
+4. Users tap **🔐** in the header to sign in; preferences, saves, and profile edits persist server-side instead of only in `localStorage`.
+
+Telegram Mini App users still authenticate with `initData` as before.
+
 ## Setup
 
 1. Install dependencies:

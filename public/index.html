@@ -51,10 +51,29 @@
       </svg>
     </button>
     <button class="filter-toggle-btn" id="savedLink" type="button" title="השמורים שלי">⭐</button>
+    <button class="filter-toggle-btn" id="authSignInBtn" type="button" title="התחברות" hidden>🔐</button>
+    <button class="filter-toggle-btn" id="authSignOutBtn" type="button" title="התנתקות" hidden>🚪</button>
     <button class="filter-toggle-btn" id="profileBtn" type="button" title="הפרופיל שלי">👤</button>
     <button class="filter-toggle-btn pwa-install-btn" id="pwaInstallBtn" type="button" title="התקנת האפליקציה" aria-label="התקנת האפליקציה">⬇️</button>
   </div>
 </header>
+
+<div class="pwa-install-backdrop" id="authSheetBackdrop" hidden></div>
+<div class="pwa-install-sheet auth-sheet" id="authSheet" hidden>
+  <div class="pwa-install-handle"></div>
+  <div class="pwa-install-header">
+    <span>התחברות לאירועים ברמת גן</span>
+    <button type="button" class="pwa-install-close" id="authSheetClose" aria-label="סגור">✕</button>
+  </div>
+  <div class="pwa-install-body">
+    <p class="pwa-install-intro">ההעדפות, השמורים והפרופיל יסונכרנו בין המכשירים שלכם (לא רק בדפדפן המקומי).</p>
+    <button type="button" class="btn btn-secondary" id="authGoogleBtn" style="width:100%;margin-bottom:12px">התחברות עם Google</button>
+ 
+    <label class="pf-label" for="authEmailInput">או קישור לאימייל</label>
+    <input class="search-input" type="email" id="authEmailInput" placeholder="you@example.com" dir="ltr" style="margin:8px 0" />
+    <button type="button" class="btn btn-secondary" id="authEmailBtn" style="width:100%">שליחת קישור התחברות</button>
+  </div>
+</div>
 
 <div class="pwa-install-backdrop" id="pwaInstallBackdrop" hidden></div>
 <div class="pwa-install-sheet" id="pwaInstallSheet" hidden>
@@ -346,8 +365,12 @@
   </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="web-auth.js?v=20261223"></script>
+<script src="catalog-auth.js?v=20261223"></script>
 <script src="pwa-install.js?v=20261223"></script>
-<script src="app.js?v=20260617t"></script>
+<script src="app.js?v=20261223"></script>
 <script src="profile.js?v=20260617t"></script>
 </body>
 </html>

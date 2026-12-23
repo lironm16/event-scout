@@ -33,6 +33,9 @@
   // tick (especially right after a tunnel redirect). Poll briefly before
   // giving up, exactly like the catalog (ensureInitData).
   async function ensureInitData(maxWaitMs = 1500) {
+    if (window.EventScoutCatalogAuth?.ensureInitData) {
+      return window.EventScoutCatalogAuth.ensureInitData(maxWaitMs);
+    }
     const deadline = Date.now() + maxWaitMs;
     do {
       const v = readInitData();
@@ -40,6 +43,14 @@
       await new Promise((r) => setTimeout(r, 60));
     } while (Date.now() < deadline);
     return readInitData();
+  }
+
+  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
+
+  async function catalogSessionReady() {
+    INIT_DATA = await ensureInitData();
+    if (INIT_DATA) return true;
+    return Boolean(await window.EventScoutCatalogAuth?.hasSession?.());
   }
 
   // ── tiny DOM helpers ──────────────────────────────────────────────
@@ -283,7 +294,7 @@
       if (q.length < 2) { sug.innerHTML = ""; sug.style.display = "none"; return; }
       acTimer = setTimeout(async () => {
         try {
-          const res = await fetch(`${API_PREFIX}/places?${new URLSearchParams({ initData: INIT_DATA, q })}`);
+          const res = await doFetch(`${API_PREFIX}/places?${new URLSearchParams({ initData: INIT_DATA, q })}`);
           const list = (await res.json()).suggestions || [];
           sug.innerHTML = "";
           if (!list.length) { sug.style.display = "none"; return; }
@@ -457,7 +468,7 @@
     if (!LABELS_CACHE) {
       listWrap.textContent = "טוען…";
       try {
-        const res = await fetch(`${API_PREFIX}/labels?${new URLSearchParams({ initData: INIT_DATA })}`);
+        const res = await doFetch(`${API_PREFIX}/labels?${new URLSearchParams({ initData: INIT_DATA })}`);
         LABELS_CACHE = (await res.json()).labels || [];
       } catch (_) { LABELS_CACHE = []; }
     }
@@ -600,7 +611,7 @@
       // Haptics throw synchronously on unsupported clients (Telegram Desktop);
       // unguarded here it would abort the save before the POST even fired.
       try { tg?.HapticFeedback?.impactOccurred?.("light"); } catch (_) {}
-      const res = await fetch(`${API_PREFIX}/profile`, {
+      const res = await doFetch(`${API_PREFIX}/profile`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData: INIT_DATA, patch: buildPatch() }),
@@ -692,13 +703,16 @@
     }
     // 2) Revalidate in the background; re-render only if the server differs and
     //    the user hasn't started editing (so we never clobber unsaved edits).
-    INIT_DATA = await ensureInitData();
-    if (!INIT_DATA) {
-      if (!painted) root.innerHTML = '<div class="pf-error">פתחו את הפרופיל מתוך טלגרם — מהכפתור «📋 פרופיל» בבוט.</div>';
+    if (!(await catalogSessionReady())) {
+      if (!painted) {
+        const msg = window.EventScoutCatalogAuth?.catalogAuthErrorMessage?.()
+          || "פתחו את הפרופיל מתוך טלגרם — או התחברו מהכפתור 🔐 בראש המסך.";
+        root.innerHTML = `<div class="pf-error">${msg}</div>`;
+      }
       return;
     }
     try {
-      const res = await fetch(`${API_PREFIX}/profile?${new URLSearchParams({ initData: INIT_DATA })}`);
+      const res = await doFetch(`${API_PREFIX}/profile?${new URLSearchParams({ initData: INIT_DATA })}`);
       if (!res.ok) throw new Error(res.status);
       const payload = await res.json();
       writeProfileCache(payload);
