@@ -14,12 +14,13 @@ The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect t
 
 ### Web sign-in (sync profile & saved events across devices)
 
-The public catalog is a **standalone website** (like my-hollaween-app): users sign in with **Google** or an **email magic link** (Firebase Auth). Profiles live in Firestore with `auth_uid` and an internal user id (`web_…`). JSON APIs are under **`/api/*`** (`/miniapp/*` remains a legacy alias).
+The public catalog is a **standalone website** (like my-hollaween-app): users sign in with **Google**, **Facebook**, or an **email magic link** (Firebase Auth). Profiles live in Firestore with `auth_uid` and an internal user id (`web_…`). JSON APIs are under **`/api/*`** (`/miniapp/*` remains a legacy alias).
 
-1. In [Firebase Console](https://console.firebase.google.com/) → **Authentication** → Sign-in method: enable **Google** and **Email link**.
-2. Add your Vercel domain under **Authorized domains**.
-3. Set server env: `FIREBASE_PROJECT_ID`, service account creds, plus **`FIREBASE_WEB_API_KEY`** and **`FIREBASE_WEB_APP_ID`** (Project settings → Web app). Optional: `FIREBASE_AUTH_DOMAIN`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`.
-4. Users tap **🔐** in the header; preferences, saves, and profile edits persist server-side instead of only in `localStorage`.
+1. [Firebase Console](https://console.firebase.google.com/) → **Authentication** → **Sign-in method**: enable **Google**, **Facebook**, and **Email link** (passwordless).
+   - **Facebook:** app at [developers.facebook.com](https://developers.facebook.com/) with **Facebook Login** → paste **App ID** and **App secret** into Firebase’s Facebook provider. In Meta **Facebook Login → Settings**, add **Valid OAuth Redirect URIs** from Firebase (e.g. `https://event-scout-9ae39.firebaseapp.com/__/auth/handler`).
+2. **Authentication** → **Settings** → **Authorized domains**: your Vercel host (+ custom domain).
+3. Vercel env: `FIREBASE_PROJECT_ID`, service account, **`FIREBASE_WEB_API_KEY`**, **`FIREBASE_WEB_APP_ID`**, etc.
+4. Users tap **🔐**; preferences, saves, and profile persist server-side.
 
 The Telegram **bot** can still run for alerts and chat; the web catalog no longer uses Telegram Mini App `initData`.
 
