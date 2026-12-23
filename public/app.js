@@ -527,10 +527,8 @@
           .catch(() => {});
       }
     } catch (err) {
-      const detail = err?.message ? String(err.message) : "";
-      const fallback = "לא ניתן לטעון את האירועים כרגע.";
-      showError(detail && detail !== "Failed to fetch" ? `${fallback}\n${detail}` : fallback);
-      console.error(err);
+      showError("לא ניתן לטעון את האירועים כרגע.");
+      console.error("[catalog] loadEvents failed", err);
     }
   }
 
