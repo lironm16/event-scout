@@ -41,6 +41,16 @@
     return getIdToken();
   }
 
+  async function signInWithFacebook() {
+    await ready();
+    if (!auth) throw new Error("התחברות לא זמינה בשרת");
+    const provider = new firebase.auth.FacebookAuthProvider();
+    provider.addScope("email");
+    provider.addScope("public_profile");
+    await auth.signInWithPopup(provider);
+    return getIdToken();
+  }
+
   async function sendSignInLink(email) {
     await ready();
     if (!auth) throw new Error("התחברות לא זמינה בשרת");
@@ -83,6 +93,7 @@
     ready,
     getIdToken,
     signInWithGoogle,
+    signInWithFacebook,
     sendSignInLink,
     completeEmailLinkIfPresent,
     signOut,

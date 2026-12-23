@@ -58,6 +58,7 @@
     const close = document.getElementById("authSheetClose");
     const back = document.getElementById("authSheetBackdrop");
     const google = document.getElementById("authGoogleBtn");
+    const facebook = document.getElementById("authFacebookBtn");
     const emailBtn = document.getElementById("authEmailBtn");
     const emailInput = document.getElementById("authEmailInput");
 
