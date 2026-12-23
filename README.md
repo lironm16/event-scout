@@ -6,7 +6,7 @@ Monitors Smarticket events, syncs ticket data, and alerts families via Telegram 
 
 1. **Create the database (once):** Firebase Console → **Build → Firestore Database → Create database** (production mode is fine). Choose **Tel Aviv** (`me-west1`) — good latency for Israel and fine for Vercel. **Location cannot be changed later.** Until the DB exists, the catalog cannot load events.
 2. **Production / Vercel:** set `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (or `FIREBASE_SERVICE_ACCOUNT_JSON`).
-3. **Event data:** run `npm run migrate:firestore` locally (needs Supabase + Firebase creds) so `events`, `profiles`, etc. exist in Firestore — sign-in alone only creates user profiles.
+3. **Event data (no Supabase migration):** on a machine with Firebase Admin env vars, run `npm run check` once (and keep the **bot** or a cron running it on a schedule). That scrapes Smarticket/city APIs and writes into Firestore. Sign-in on the site only creates **user** profiles.
 4. **Local:** `DATA_DIR=./data` in `.env.local` — file-backed tables without cloud Firestore.
 
 ### Deploy web catalog on Vercel
