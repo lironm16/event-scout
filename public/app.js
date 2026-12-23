@@ -31,9 +31,22 @@
   let currentView  = "list";  // "list" | "map"
   let leafletMap   = null;
   let mapBaseLayer = null;
-  // Bump when changing tile URL so stale CARTO "API key required" tiles are dropped.
-  const MAP_TILES_REV = 2;
-  const MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+  // Bump when changing tile URL so browsers drop cached layers.
+  const MAP_TILES_REV = 4;
+  // Minimal basemap — light shapes only, no street labels (event pins carry the detail).
+  const MAP_TILE_URL =
+    "https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png";
+  const MAP_TILE_ATTRIB =
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>';
+  // Keep in sync with lib/geocodingDefaults.js CITY_CENTER — view locked to Ramat Gan.
+  const RAMAT_GAN_CENTER = [32.082, 34.814];
+  const RAMAT_GAN_ZOOM = 13;
+  const MAP_MIN_ZOOM = 12;
+  const MAP_MAX_ZOOM = 15;
+  const RAMAT_GAN_MAX_BOUNDS = [
+    [32.048, 34.785],
+    [32.115, 34.845],
+  ];
   let tagDrilldown = null;
   const interestedIds = new Set();
   const watchedIds = new Set();
@@ -1992,10 +2005,21 @@
       destroyLeafletMap();
     }
     if (!leafletMap) {
-      leafletMap = L.map("mapContainer").setView([32.08, 34.81], 13);
+      leafletMap = L.map("mapContainer", {
+        maxBounds: RAMAT_GAN_MAX_BOUNDS,
+        maxBoundsViscosity: 1,
+        minZoom: MAP_MIN_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
+        zoomControl: false,
+        attributionControl: true,
+      });
+      leafletMap.setView(RAMAT_GAN_CENTER, RAMAT_GAN_ZOOM);
+      L.control.zoom({ position: "bottomleft" }).addTo(leafletMap);
       mapBaseLayer = L.tileLayer(MAP_TILE_URL, {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19,
+        attribution: MAP_TILE_ATTRIB,
+        subdomains: "abcd",
+        maxZoom: MAP_MAX_ZOOM,
+        minZoom: MAP_MIN_ZOOM,
       }).addTo(leafletMap);
       sessionStorage.setItem(revKey, String(MAP_TILES_REV));
     } else {
@@ -2006,15 +2030,40 @@
     return true;
   }
 
+  function focusRamatGanMap() {
+    if (!leafletMap) return;
+    leafletMap.setView(RAMAT_GAN_CENTER, RAMAT_GAN_ZOOM);
+  }
+
+  function setMapEmptyHint(message) {
+    const el = document.getElementById("mapEmptyHint");
+    if (!el) return;
+    if (message) {
+      el.textContent = message;
+      el.hidden = false;
+    } else {
+      el.textContent = "";
+      el.hidden = true;
+    }
+  }
+
   // ── Map view ──────────────────────────────────────────────────────────
   function renderMap(events) {
     if (!ensureLeafletMap()) return;
 
-    const withCoords = events.filter((e) => e._lat && e._lng);
+    const withCoords = events.filter((e) => e._lat != null && e._lng != null);
     if (!withCoords.length) {
-      resultsMeta.textContent = "אין אירועים עם מיקום ידוע";
+      focusRamatGanMap();
+      const total = events.length;
+      const msg = total
+        ? `${total} אירועים ברשימה — מיקומים על המפה יופיעו אחרי העשרה.`
+        : "אין אירועים תואמים — מפה ממוקדת ברמת גן.";
+      setMapEmptyHint(msg);
+      if (resultsMeta) resultsMeta.textContent = total ? "אין אירועים עם מיקום ידוע על המפה" : "";
+      setTimeout(() => leafletMap.invalidateSize(), 100);
       return;
     }
+    setMapEmptyHint("");
 
     // Group events that share a location (rounded coords) so overlapping
     // markers don't hide each other — one marker per spot, its popup lists
@@ -2036,44 +2085,40 @@
       const icon = L.divIcon({
         className: "",
         html: `<div class="map-pin${n > 1 ? " map-pin-multi" : ""}">${esc(pinGlyph)}${n > 1 ? `<span class="map-pin-badge">${n}</span>` : ""}</div>`,
-        iconSize: [40, 40],
-        iconAnchor: [20, 40],
-        popupAnchor: [0, -42],
+        iconSize: [36, 36],
+        iconAnchor: [18, 36],
+        popupAnchor: [0, -38],
       });
       const marker = L.marker([g.lat, g.lng], { icon }).addTo(leafletMap);
-      const rows = g.list.map((ev) => {
-        const nav = navUrlFor(ev);
-        return `
+      const rows = g.list.map((ev) => `
         <div class="map-popup-ev map-popup-ev-clickable" onclick="window.openEventModal(${ev.id})">
           <div class="map-popup-title">${esc(ev.icon || "📌")} ${esc(ev.name)}</div>
-          <div class="map-popup-meta">📅 ${esc(ev.dateHe || ev.date)}${ev.timeHe ? " · " + esc(ev.timeHe) : ""}${ev.distanceLabel ? " · " + esc(ev.distanceLabel) : ""}${(ev.totalOccurrences || 1) > 1 ? ` · 🔁 ${ev.totalOccurrences} ${ev.umbrella_slug ? "בתוכנית" : "מופעים"}` : ""}</div>
-          ${nav ? `<a class="map-popup-nav" href="${esc(nav)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🧭 ניווט</a>` : ""}
-        </div>`;
-      }).join("");
+          <div class="map-popup-meta">${esc(ev.dateHe || ev.date)}${ev.timeHe ? " · " + esc(ev.timeHe) : ""}${ev.location ? " · " + esc(ev.location) : ""}${(ev.totalOccurrences || 1) > 1 ? ` · ${ev.totalOccurrences} מופעים` : ""}</div>
+        </div>`).join("");
       const head = n > 1
         ? `<div class="map-popup-head">${n} אירועים${top.location ? " · 📍 " + esc(top.location) : ""}</div>`
         : (top.location ? `<div class="map-popup-head">📍 ${esc(top.location)}</div>` : "");
       marker.bindPopup(`<div class="map-popup${n > 1 ? " multi" : ""}">${head}${rows}</div>`);
       bounds.push([g.lat, g.lng]);
     }
-    // "My location" — a distinct home marker so the user sees where events
-    // sit relative to home. Added to the bounds so it stays in view.
-    if (userHome && userHome.lat != null && userHome.lng != null) {
-      const homeIcon = L.divIcon({
-        className: "",
-        html: `<div class="map-pin map-pin-home">🏠</div>`,
-        iconSize: [40, 40], iconAnchor: [20, 40], popupAnchor: [0, -42],
-      });
-      L.marker([userHome.lat, userHome.lng], { icon: homeIcon })
-        .addTo(leafletMap)
-        .bindPopup(`<div class="map-popup"><div class="map-popup-head">🏠 הבית שלי${userHome.address ? " · " + esc(userHome.address) : ""}</div></div>`);
-      bounds.push([userHome.lat, userHome.lng]);
+    if (bounds.length === 1) {
+      leafletMap.setView(bounds[0], Math.min(Math.max(leafletMap.getZoom(), RAMAT_GAN_ZOOM), MAP_MAX_ZOOM));
+    } else if (bounds.length) {
+      leafletMap.fitBounds(bounds, { padding: [40, 40], maxZoom: MAP_MAX_ZOOM });
+    } else {
+      focusRamatGanMap();
     }
-    if (bounds.length) leafletMap.fitBounds(bounds, { padding: [30, 30] });
-    resultsMeta.textContent = `${withCoords.length} אירועים על המפה`;
+    if (resultsMeta) resultsMeta.textContent = `${withCoords.length} אירועים על המפה`;
 
     // Force map to recalculate size after display:block.
-    setTimeout(() => leafletMap.invalidateSize(), 100);
+    setTimeout(() => {
+      leafletMap.invalidateSize();
+      if (bounds.length === 1) {
+        leafletMap.setView(bounds[0], Math.min(Math.max(leafletMap.getZoom(), RAMAT_GAN_ZOOM), MAP_MAX_ZOOM));
+      } else if (bounds.length) {
+        leafletMap.fitBounds(bounds, { padding: [40, 40], maxZoom: MAP_MAX_ZOOM });
+      }
+    }, 100);
   }
 
   // ── View toggle FAB ───────────────────────────────────────────────────
@@ -2093,7 +2138,13 @@
       viewFab.innerHTML     = FAB_ICON_LIST;
       viewFab.title         = "תצוגת רשימה";
       // Leaflet needs a size-recalc after the container becomes visible.
-      if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 50);
+      if (leafletMap) {
+        setTimeout(() => {
+          leafletMap.invalidateSize();
+          focusRamatGanMap();
+          applyFilters();
+        }, 50);
+      }
     } else {
       catalog.style.display = "block";
       mapView.style.display = "none";

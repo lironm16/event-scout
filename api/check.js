@@ -7,6 +7,7 @@ const { formatHebrewDate, formatTimeRange, rtlLine } = require("../lib/eventForm
 const { normalizeImageUrl } = require("../lib/imageUrl");
 const { TENANTS, getBookingUrl } = require("../lib/sourceUrls");
 const { classifyAllAccessForEvent } = require("../lib/access");
+const { admissionFromSmarticketCalendar } = require("../lib/eventAdmission");
 const sentry = require("../lib/sentry");
 // Idempotent — early-returns if already initialized by the parent
 // process (the bot). Lets `npm run check` standalone also report.
@@ -535,6 +536,13 @@ async function upsertEvents(events) {
     // title carries no community signal (don't overwrite existing).
     const access = classifyAllAccessForEvent({ name: e.name });
     if (access) row.access = access;
+
+    const admission = admissionFromSmarticketCalendar(e);
+    if (admission.price != null) row.price = admission.price;
+    if (admission.registration_required != null) {
+      row.registration_required = admission.registration_required;
+    }
+    if (admission.free_entrance != null) row.free_entrance = admission.free_entrance;
 
     // Preserve the venue FK on existing events. The text itself lives on
     // locations.raw_address — we never write venue text to events anymore.

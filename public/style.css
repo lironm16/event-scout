@@ -783,11 +783,71 @@ body {
   position: fixed;
   inset: 0;
   z-index: 50; /* above normal content, below header/FAB */
+  background: #e9eef3;
 }
 #mapContainer {
   height: 100%;
   width: 100%;
   border-radius: 0;
+}
+.map-canvas-minimal.leaflet-container {
+  font-family: inherit;
+  background: #e9eef3;
+}
+.map-canvas-minimal .leaflet-tile-pane {
+  filter: saturate(0.72) contrast(0.92);
+}
+.map-canvas-minimal .leaflet-control-attribution {
+  font-size: 9px;
+  opacity: 0.55;
+  background: transparent !important;
+  margin: 0 6px 4px;
+}
+.map-canvas-minimal .leaflet-control-zoom {
+  border: none !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.map-canvas-minimal .leaflet-control-zoom a {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  color: #333;
+  background: rgba(255, 255, 255, 0.95);
+}
+.map-city-badge {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  right: 12px;
+  z-index: 1000;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #4a5568;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+}
+.map-empty-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 72px);
+  transform: translateX(-50%);
+  z-index: 1000;
+  max-width: min(92vw, 360px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  text-align: center;
+  color: #333;
+  pointer-events: none;
 }
 .leaflet-popup-content {
   direction: rtl;
@@ -808,16 +868,16 @@ body {
   font-size: 1rem;
 }
 .map-pin {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   background: #ffffff;
   border-radius: 50%;
-  border: 2.5px solid rgba(0,0,0,.12);
-  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  border: 2px solid color-mix(in srgb, var(--accent, #2ea6ff) 65%, #fff);
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.3rem;
+  font-size: 1.1rem;
   cursor: pointer;
   transition: transform .15s;
 }
