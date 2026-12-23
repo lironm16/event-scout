@@ -13,12 +13,7 @@
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env.local") });
 
-const { createClient } = require("@supabase/supabase-js");
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-);
+const supabase = require("../lib/supabase");
 
 const MIN_DESCRIPTION_LEN = 50;
 

@@ -21,17 +21,13 @@
 
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 
-const { createClient } = require("@supabase/supabase-js");
 const labelStore = require("../lib/labelStore");
 const {
   fetchDetailHtml,
   extractSmarticketCluster,
 } = require("../lib/eventEnricher");
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-);
+const supabase = require("../lib/supabase");
 
 // Politeness gap between detail-page fetches. Matches the value used
 // by lib/eventEnricher and jobs/backfillLocations so we don't trip

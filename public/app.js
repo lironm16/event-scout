@@ -452,7 +452,10 @@
     serverSearch.ignore_profile = saved;
     const res = await doFetch(`${API_PREFIX}/events?${qs}`);
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `שגיאה ${res.status}`);
+    if (!res.ok) {
+      console.error("[catalog] /events HTTP", res.status, body.error || body);
+      throw new Error("events_fetch_failed");
+    }
     return body;
   }
 

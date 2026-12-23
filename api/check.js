@@ -1,6 +1,5 @@
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 const axios = require("axios");
-const { Telegraf } = require("telegraf");
 const { isFutureOrToday, isAdminEntry, isServiceEntry, isTestEntry } = require("../lib/timeContext");
 const { runCleanup } = require("../lib/archiveService");
 const { ensureLocationKey, resolvePending } = require("../lib/locationResolver");
@@ -14,10 +13,6 @@ const sentry = require("../lib/sentry");
 sentry.init();
 
 const supabase = require("../lib/supabase");
-
-const bot = process.env.TELEGRAM_TOKEN
-  ? new Telegraf(process.env.TELEGRAM_TOKEN)
-  : null;
 
 const LOOKAHEAD_DAYS = 45;
 
@@ -385,50 +380,8 @@ function watcherKeyboard(event, ticketsNeeded, ticketsLeft) {
   return { inline_keyboard: rows };
 }
 
-async function notifyWatchers(event) {
-  if (!bot) return;
-  const { getWatchersForEvent, markNotified } = require("../lib/watchService");
-  let watchers = [];
-  try {
-    watchers = await getWatchersForEvent(event.id);
-  } catch (err) {
-    console.error("  [Watchers] fetch failed:", err.message);
-    return;
-  }
-  if (!watchers.length) return;
-
-  console.log(`  [Watchers] notifying ${watchers.length} user(s) about "${event.name}"`);
-
-  const telegramIds = watchers.map((w) => w.telegram_id);
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("telegram_id, first_name")
-    .in("telegram_id", telegramIds);
-  const nameByTg = new Map((profiles || []).map((p) => [p.telegram_id, p.first_name]));
-
-  for (const w of watchers) {
-    const tg = w.telegram_id;
-    const message = buildWatcherMessage(event, nameByTg.get(tg), {
-      tickets_needed: w.tickets_needed,
-    });
-    const reply_markup = watcherKeyboard(event, w.tickets_needed, event.tickets_left);
-    try {
-      const photoUrl = normalizeImageUrl(event.image_url, event);
-      if (photoUrl) {
-        try {
-          await bot.telegram.sendPhoto(tg, photoUrl, { caption: message, reply_markup });
-        } catch {
-          await bot.telegram.sendMessage(tg, message, { reply_markup });
-        }
-      } else {
-        await bot.telegram.sendMessage(tg, message, { reply_markup });
-      }
-      await markNotified(tg, event.id);
-      console.log(`    ✓ notified ${tg}`);
-    } catch (err) {
-      console.error(`    ✗ failed to notify ${tg}: ${err.message}`);
-    }
-  }
+async function notifyWatchers(_event) {
+  // Per-event watcher push (Telegram) removed — catalog uses web push when configured.
 }
 
 // Compare the set of Smarticket IDs seen in this scrape cycle against
@@ -784,29 +737,8 @@ async function check() {
   // search topic matches. Broader profile-interest matches fall to
   // the weekly newsletter (lib/newsletterScheduler.js) instead, to
   // keep these urgent alerts narrowly targeted.
-  if (bot) {
-    try {
-      const {
-        detectLowStockTransitions,
-        notifyLowStockMatchesFor,
-      } = require("../lib/lowStockNotifier");
-      const lowStock = detectLowStockTransitions(events, stored);
-      if (lowStock.length) {
-        console.log(`\nLow-stock transitions: ${lowStock.length} event(s)`);
-        const stats = await notifyLowStockMatchesFor(lowStock, bot.telegram);
-        if (stats.matched) {
-          console.log(
-            `[LowStock] ${stats.notified}/${stats.matched} push(es) sent.`,
-          );
-        }
-      }
-    } catch (err) {
-      console.error("[LowStock] notifier error:", err.message);
-    }
-  }
-
   const upserted = await upsertEvents(events);
-  console.log(`Synced ${upserted} events to Supabase`);
+  console.log(`Synced ${upserted} events to Firestore`);
 
   const cleanup = await runCleanup();
   console.log(`Cleanup: deleted=${cleanup.deleted}, archived=${cleanup.archived}, prunedLabels=${cleanup.prunedLabels || 0}`);
@@ -853,26 +785,6 @@ async function check() {
   // Low-stock pushes (above) bypass this — they fire IMMEDIATELY
   // with no buffer wait, per the spec's "low-stock = priority"
   // requirement.
-  if (bot) {
-    try {
-      const scheduler = require("../lib/newsletterScheduler");
-      await scheduler.enqueueAfterScrape();
-    } catch (err) {
-      console.error("[Newsletter] enqueue error:", err.message);
-    }
-  }
-
-  // Evening-before reminders for ⭐ event interests.
-  // Only fires during 18:00–22:00 Jerusalem time; no-ops outside the window.
-  if (bot) {
-    try {
-      const { sendPendingReminders } = require("../lib/reminderService");
-      await sendPendingReminders(bot.telegram);
-    } catch (err) {
-      console.error("[Reminders] error:", err.message);
-    }
-  }
-
   // Saved-search LIVE push was REMOVED in the May-2026 newsletter
   // redesign — saved-search topics now drive the buffered delivery
   // above. The `saved_searches` rows themselves are still used by:

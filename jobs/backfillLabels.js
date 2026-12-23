@@ -14,13 +14,8 @@
 //   node jobs/backfillLabels.js all      # process everything
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 
-const { createClient } = require("@supabase/supabase-js");
 const { enrichEventData } = require("../lib/eventEnricher");
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-);
+const supabase = require("../lib/supabase");
 
 const DETAIL_FETCH_GAP_MS = 250; // matches lib/eventEnricher pacing
 

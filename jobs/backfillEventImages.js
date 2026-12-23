@@ -27,13 +27,8 @@
 
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
 const axios = require("axios");
-const { createClient } = require("@supabase/supabase-js");
 const { TENANTS } = require("../lib/sourceUrls");
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-);
+const supabase = require("../lib/supabase");
 
 const DRY_RUN = process.argv.includes("--dry-run");
 

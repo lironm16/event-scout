@@ -17,12 +17,7 @@
 //
 // Read-only sanity-check first (no writes) when --dry-run is passed.
 require("dotenv").config({ path: require("path").resolve(__dirname, "..", ".env") });
-const { createClient } = require("@supabase/supabase-js");
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-);
+const supabase = require("../lib/supabase");
 
 function parseArgs() {
   const args = process.argv.slice(2);
