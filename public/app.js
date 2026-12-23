@@ -1,67 +1,22 @@
-/* Event catalog Mini App — app.js */
+/* Event catalog web app — app.js */
 (function () {
   "use strict";
 
-  // ── Telegram SDK ────────────────────────────────────────────────────
-  const API_PREFIX = "/miniapp";
-  let INIT_DATA = "";
-
-  function parseInitDataFromLocation() {
-    for (const raw of [window.location.hash.slice(1), window.location.search.slice(1)]) {
-      if (!raw) continue;
-      const params = new URLSearchParams(raw);
-      const data = params.get("tgWebAppData");
-      if (data) return data;
-    }
-    return "";
-  }
-
-  function readInitDataOnce() {
-    const tg = window.Telegram?.WebApp;
-    if (!tg) return { initData: parseInitDataFromLocation(), hasSdk: false };
-    try {
-      tg.ready();
-      tg.expand();
-    } catch (_) { /* ignore */ }
-    const fromSdk = tg.initData || "";
-    if (fromSdk) return { initData: fromSdk, hasSdk: true };
-    const fromUrl = parseInitDataFromLocation();
-    return { initData: fromUrl, hasSdk: true };
-  }
-
-  async function ensureInitData(maxWaitMs = 800) {
-    if (window.EventScoutCatalogAuth?.ensureInitData) {
-      return window.EventScoutCatalogAuth.ensureInitData(maxWaitMs);
-    }
-    const deadline = Date.now() + maxWaitMs;
-    do {
-      const { initData } = readInitDataOnce();
-      if (initData) return initData;
-      await new Promise((r) => setTimeout(r, 50));
-    } while (Date.now() < deadline);
-    return readInitDataOnce().initData;
-  }
+  const API_PREFIX = window.EventScoutCatalogAuth?.API_PREFIX || "/api";
+  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
 
   function catalogAuthErrorMessage() {
-    if (window.EventScoutCatalogAuth?.catalogAuthErrorMessage) {
-      return window.EventScoutCatalogAuth.catalogAuthErrorMessage();
-    }
-    const { hasSdk } = readInitDataOnce();
-    if (!hasSdk) {
-      return "פתחי את הקטלוג מתוך אפליקציית טלגרם (לא בדפדפן נפרד) — מהכפתור «📅 פתיחת קטלוג» בבוט.";
-    }
     return (
-      "לא התקבלה הזדהות מטלגרם. סגרי את הקטלוג ופתחי שוב מהכפתור «📅 פתיחת קטלוג» בבוט " +
-      "(או מהכפתור ליד שדה ההקלדה). אם זה חוזר — ודאי שב-BotFather הוגדר דומיין ל-Mini App."
+      window.EventScoutCatalogAuth?.catalogAuthErrorMessage?.() ||
+      "התחברו כדי לצפות באירועים ולשמור העדפות."
     );
   }
 
-  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
-
   async function catalogSessionReady() {
-    INIT_DATA = await ensureInitData();
-    if (INIT_DATA) return true;
-    return Boolean(await window.EventScoutCatalogAuth?.hasSession?.());
+    await window.EventScoutCatalogAuth?.ensureSession?.();
+    if (await window.EventScoutCatalogAuth?.hasSession?.()) return true;
+    window.EventScoutCatalogAuth?.openSignInSheet?.();
+    return false;
   }
 
   // ── State ────────────────────────────────────────────────────────────
@@ -89,14 +44,14 @@
   async function syncSavedFromServer() {
     try {
       if (!(await catalogSessionReady())) return;
-      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
+      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams()}`);
       const serverIds = (await res.json()).ids || [];
       const migrated = (() => { try { return localStorage.getItem("saved_migrated_v1") === "1"; } catch { return false; } })();
       if (!migrated) {
         // FIRST run only: push any local-only bookmarks up, then mark migrated.
         const localOnly = [...savedIds].filter((id) => !serverIds.includes(id));
         if (localOnly.length) {
-          await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventIds: localOnly }) }).catch(() => {});
+          await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventIds: localOnly }) }).catch(() => {});
         }
         savedIds = new Set([...serverIds.map(Number), ...localOnly.map(Number)]);
         try { localStorage.setItem("saved_migrated_v1", "1"); } catch (_) {}
@@ -131,7 +86,7 @@
     _savePending = (async () => {
       try {
       if (!(await catalogSessionReady())) return;
-      const r = await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId: id, saved: nowSaved }) });
+      const r = await doFetch(`${API_PREFIX}/saved`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId: id, saved: nowSaved }) });
         if (!r.ok) throw new Error("save " + r.status, { cause: r.status });
       } catch (err) {
         // Revert the optimistic UI so the user sees it didn't stick.
@@ -209,7 +164,7 @@
       // Wait for any in-flight star toggle to land first, so the GET reflects it
       // (otherwise the server-authoritative set drops a just-added event).
       try { await _savePending; } catch (_) {}
-      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams({ initData: INIT_DATA })}`);
+      const res = await doFetch(`${API_PREFIX}/saved?${new URLSearchParams()}`);
       const ids = (await res.json()).ids || [];
       savedIds = new Set(ids.map(Number)); persistSaved();
       // Reuse already-cached/known event objects; only fetch the truly missing —
@@ -220,7 +175,7 @@
       const missing = [...savedIds].filter((id) => !have.has(id) && !deadIds.has(id));
       // No includeArchived → archived (passed) events return null and drop out.
       const fetched = await Promise.all(missing.map((id) =>
-        doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id, noseries: "1" })}`)
+        doFetch(`${API_PREFIX}/event?${new URLSearchParams({ id, noseries: "1" })}`)
           .then((r) => r.json()).then((j) => j.event).catch(() => null)));
       missing.forEach((id, i) => { const ev = fetched[i]; if (ev) have.set(Number(ev.id), ev); else deadIds.add(Number(id)); });
       try { sessionStorage.setItem("savedDeadIds_v1", JSON.stringify([...deadIds])); } catch (_) {}
@@ -373,7 +328,7 @@
 
   // ── Fetch ─────────────────────────────────────────────────────────────
   function buildSearchQuery(extra) {
-    const p = new URLSearchParams({ initData: INIT_DATA });
+    const p = new URLSearchParams();
     if (serverSearch.date_preset) p.set("date_preset", serverSearch.date_preset);
     if (serverSearch.audiences.length) p.set("audiences", serverSearch.audiences.join(","));
     if (serverSearch.activity_types.length) p.set("activity_types", serverSearch.activity_types.join(","));
@@ -580,7 +535,7 @@
     await doFetch(`${API_PREFIX}/signal`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ initData: INIT_DATA, eventId, signal }),
+      body: JSON.stringify({ eventId, signal }),
     });
   }
 
@@ -1521,7 +1476,7 @@
       await doFetch(`${API_PREFIX}/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: INIT_DATA, eventId, reason }),
+        body: JSON.stringify({ eventId, reason }),
       });
     } catch (_) { /* ignore */ }
     try { tg?.HapticFeedback?.impactOccurred?.("light"); } catch (_) {}
@@ -1536,7 +1491,7 @@
       await doFetch(`${API_PREFIX}/exclude-place`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: INIT_DATA, eventId }),
+        body: JSON.stringify({ eventId }),
       });
     } catch (_) { /* ignore */ }
     fadeOutCard(eventId);
@@ -1550,7 +1505,7 @@
       const res = await doFetch(`${API_PREFIX}/watch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: INIT_DATA, eventId, watch: now }),
+        body: JSON.stringify({ eventId, watch: now }),
       });
       const body = await res.json().catch(() => ({}));
       const watching = body.watching ?? now;
@@ -1628,13 +1583,10 @@
     if (preloaded) { renderInto(preloaded); return; }
     body.innerHTML = `<div class="card-description" style="padding:16px">טוען…</div>`;
     try {
-      // Deep-link opens the modal at load time, BEFORE loadEvents() has resolved
-      // ensureInitData() — so INIT_DATA may still be "" here → ensure it first,
-      // otherwise the /event fetch 401s and shows "לא נמצא".
-      if (!INIT_DATA) INIT_DATA = await ensureInitData();
+      if (!(await catalogSessionReady())) return;
       // Opening a single occurrence (hideOccurrences) doesn't need the series
       // count → skip the slow server-side getAllEvents scan with noseries=1.
-      const qp = { initData: INIT_DATA, id: eventId };
+      const qp = { id: eventId };
       if (opts.hideOccurrences) qp.noseries = "1";
       const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams(qp)}`);
       renderInto((await res.json()).event);
@@ -1687,7 +1639,7 @@
 
     let ev = cached || null;
     if (!ev) {
-      try { ev = (await (await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`)).json()).event; }
+      try { ev = (await (await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ id: eventId })}`)).json()).event; }
       catch (_) { ev = null; }
     }
     if (!ev) { body.innerHTML = `<div class="ss-loading">שגיאה בטעינה.</div>`; return; }
@@ -1742,13 +1694,13 @@
       }
       const jobs = [];
       if (Object.keys(patch).length) {
-        jobs.push(doFetch(`${API_PREFIX}/profile`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, patch }) }));
+        jobs.push(doFetch(`${API_PREFIX}/profile`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patch }) }));
       }
       if (sel.some((c) => c.dataset.kind === "place")) {
-        jobs.push(doFetch(`${API_PREFIX}/exclude-place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId }) }));
+        jobs.push(doFetch(`${API_PREFIX}/exclude-place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId }) }));
       }
       // Always log a hide for this event (covers "just this one" + any choice).
-      jobs.push(doFetch(`${API_PREFIX}/feedback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: INIT_DATA, eventId, reason: "not_interested" }) }));
+      jobs.push(doFetch(`${API_PREFIX}/feedback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, reason: "not_interested" }) }));
       // Close IMMEDIATELY (optimistic) — don't wait for the network, or a slow
       // request leaves the sheet stuck open on "מחיל…". The writes run in the
       // background; the list refreshes once they settle.
@@ -1771,7 +1723,7 @@
     box.hidden = false;
     box.innerHTML = `<div class="card-description" style="padding:10px">טוען…</div>`;
     try {
-      const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId })}`);
+      const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ id: eventId })}`);
       const ev = (await res.json()).event;
       box.innerHTML = "";
       if (!ev) { box.innerHTML = `<div class="card-description" style="padding:10px">האירוע לא נמצא.</div>`; return; }
@@ -1846,7 +1798,7 @@
     const params = { ...occWindowParams(), ...(extra || {}) };
     const key = `${eventId}|${JSON.stringify(params)}`;
     if (occCache.has(key)) return occCache.get(key);
-    const qs = new URLSearchParams({ initData: INIT_DATA, id: eventId, ...params });
+    const qs = new URLSearchParams({ id: eventId, ...params });
     const res = await doFetch(`${API_PREFIX}/occurrences?${qs}`);
     const data = await res.json();
     occCache.set(key, data);
@@ -1986,7 +1938,7 @@
     try {
       // Pull the FULL programme (incl. children not in the current results) so
       // the filter shows everything, not just what was already loaded.
-      const res = await doFetch(`${API_PREFIX}/umbrella?${new URLSearchParams({ initData: INIT_DATA, slug })}`);
+      const res = await doFetch(`${API_PREFIX}/umbrella?${new URLSearchParams({ slug })}`);
       const fetched = (await res.json()).events || [];
       const known = new Set(allEvents.map((e) => e.id));
       const added = fetched.filter((e) => !known.has(e.id));
@@ -2494,12 +2446,8 @@
 
   // Wrap Israeli phone numbers in a tel: link — only on mobile/touch devices
   // where tapping to call is meaningful. On desktop web the link adds no value.
-  const _isMobile = (() => {
-    const platform = window.Telegram?.WebApp?.platform;
-    if (platform) return platform === "android" || platform === "ios";
-    return /Mobi|Android/i.test(navigator.userAgent) ||
-      window.matchMedia("(pointer: coarse)").matches;
-  })();
+  const _isMobile = /Mobi|Android/i.test(navigator.userAgent) ||
+    window.matchMedia("(pointer: coarse)").matches;
 
   function linkifyPhones(html) {
     if (!_isMobile) return html;
@@ -2568,8 +2516,6 @@
     reportSubmit.textContent = "שולח...";
     try {
       const body = { eventId: _reportEventId, issueType: _reportIssueType, note: reportNote.value.trim() || undefined };
-      const initData = window.Telegram?.WebApp?.initData;
-      if (initData) body.initData = initData;
       const res = await doFetch(`${API_PREFIX}/report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2585,28 +2531,8 @@
     }
   });
 
-  // Deep-link: opened via t.me/<bot>?startapp=ev_<id> ("קרא עוד" on a
-  // consolidated card) → jump straight to the single-event Mini App page,
-  // carrying the Telegram context (same-origin nav keeps initData).
-  function startParam() {
-    const tg = window.Telegram?.WebApp;
-    const fromSdk = tg?.initDataUnsafe?.start_param;
-    if (fromSdk) return fromSdk;
-    for (const raw of [location.hash.slice(1), location.search.slice(1)]) {
-      const v = new URLSearchParams(raw).get("tgWebAppStartParam");
-      if (v) return v;
-    }
-    return "";
-  }
-  const _sp = startParam();
-  const _search = window.location.search;       // "?…" or ""
-  const _hash = window.location.hash;            // "#…" or ""
-  // Which event was requested? From ?ev=<id> (query) or start_param "ev_<id>".
   function requestedEventId() {
-    const fromQuery = new URLSearchParams(window.location.search).get("ev");
-    if (fromQuery) return fromQuery;
-    const m = /^ev[_-]?(.+)$/.exec(startParam() || "");
-    return m ? m[1] : null;
+    return new URLSearchParams(window.location.search).get("ev");
   }
   if (SAVED_MODE) {
     // Dedicated saved.html page — hide the בשבילי toggle and load bookmarks.
@@ -2616,11 +2542,7 @@
     // Catalog. If an event was requested, open it as an in-app modal OVER the
     // catalog (single, reusable "← חזרה" popup) — NOT a separate window. A new
     // event just swaps the same popup.
-    // Deep-link to the profile overlay over the catalog — via ?startapp=profile
-    // (t.me deep link) or ?view=profile (web_app button URL). profile.js loads
-    // right after us, so defer one tick.
-    const _wantProfile = _sp === "profile" ||
-      new URLSearchParams(window.location.search).get("view") === "profile";
+    const _wantProfile = new URLSearchParams(window.location.search).get("view") === "profile";
     if (_wantProfile) setTimeout(() => window.openProfileOverlay?.(), 0);
     restoreCatalogState(); // returning from profile → restore filters + scroll
     // Returning from the profile: refetch ONLY if the profile actually changed
@@ -2637,9 +2559,6 @@
     syncSavedFromServer(); // pull server bookmarks + merge any local-only ones
     const _evId = requestedEventId();
     if (_evId) window.openEventModal(_evId);
-    // Telegram reuses the open Mini App when a new event deep-link is tapped;
-    // on foreground, re-read and swap the popup — but only when the id actually
-    // changed, so we never reopen a modal the user just closed.
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;
       const id = requestedEventId();

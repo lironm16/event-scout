@@ -1,39 +1,11 @@
 /* Single-event detail page — event.js */
 (function () {
   "use strict";
-  const API_PREFIX = "/miniapp";
-  const tg = window.Telegram?.WebApp || null;
+  const API_PREFIX = window.EventScoutCatalogAuth?.API_PREFIX || "/api";
+  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
 
-  function parseInitDataFromLocation() {
-    for (const raw of [location.hash.slice(1), location.search.slice(1)]) {
-      if (!raw) continue;
-      const d = new URLSearchParams(raw).get("tgWebAppData");
-      if (d) return d;
-    }
-    return "";
-  }
-  function readInitData() {
-    if (tg) { try { tg.ready(); tg.expand(); } catch (_) {} return tg.initData || parseInitDataFromLocation(); }
-    return parseInitDataFromLocation();
-  }
-  // Wait briefly for Telegram's SDK to populate initData (not always ready
-  // on the first tick, esp. right after a tunnel redirect).
-  async function ensureInitData(maxWaitMs = 1500) {
-    const deadline = Date.now() + maxWaitMs;
-    do {
-      const v = readInitData();
-      if (v) return v;
-      await new Promise((r) => setTimeout(r, 60));
-    } while (Date.now() < deadline);
-    return readInitData();
-  }
   function eventIdFromUrl() {
-    const q = new URLSearchParams(location.search);
-    if (q.get("ev")) return q.get("ev");
-    // Telegram direct-link start_param fallback: "ev_<id>"
-    const sp = tg?.initDataUnsafe?.start_param || "";
-    const m = /^ev[_-](\d+)$/.exec(sp);
-    return m ? m[1] : null;
+    return new URLSearchParams(location.search).get("ev");
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, (c) =>
@@ -74,13 +46,16 @@
   let _renderedId = null;
   async function boot() {
     const root = document.getElementById("ev-root");
-    const initData = await ensureInitData();
     const id = eventIdFromUrl();
     if (!id) { root.innerHTML = '<div class="ev-error">לא צוין אירוע.</div>'; return; }
-    if (!initData) { root.innerHTML = '<div class="ev-error">פתחו מתוך טלגרם.</div>'; return; }
-    if (id === _renderedId) return; // already showing this event
+    await window.EventScoutCatalogAuth?.ensureSession?.();
+    if (!(await window.EventScoutCatalogAuth?.hasSession?.())) {
+      root.innerHTML = '<div class="ev-error">התחברו כדי לצפות באירוע (🔐 בדף הראשי).</div>';
+      return;
+    }
+    if (id === _renderedId) return;
     try {
-      const res = await fetch(`${API_PREFIX}/event?${new URLSearchParams({ initData, id })}`);
+      const res = await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ id })}`);
       if (!res.ok) throw new Error(res.status);
       const body = await res.json();
       _renderedId = id;
@@ -89,11 +64,7 @@
       root.innerHTML = '<div class="ev-error">לא הצלחנו לטעון את האירוע.</div>';
     }
   }
-  boot();
-  // Telegram reuses the webview WITHOUT reloading when the Mini App is
-  // reopened for a different event — re-resolve + re-fetch when the page
-  // becomes visible again (also handles back/forward bfcache restores) so a
-  // new ?ev= / start_param actually replaces the previous event.
+  void window.EventScoutWebAuth?.ready?.().then(boot);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) boot(); });
   window.addEventListener("pageshow", () => boot());
 })();

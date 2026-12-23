@@ -14,14 +14,14 @@ The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect t
 
 ### Web sign-in (sync profile & saved events across devices)
 
-When the catalog is opened in a normal browser or installed PWA (not inside Telegram), users can sign in with **Google** or an **email magic link** (Firebase Auth). Profiles are stored in Firestore with an `auth_uid` and a synthetic `telegram_id` (`web_…`) so the existing Mini App APIs work unchanged.
+The public catalog is a **standalone website** (like my-hollaween-app): users sign in with **Google** or an **email magic link** (Firebase Auth). Profiles live in Firestore with `auth_uid` and an internal user id (`web_…`). JSON APIs are under **`/api/*`** (`/miniapp/*` remains a legacy alias).
 
 1. In [Firebase Console](https://console.firebase.google.com/) → **Authentication** → Sign-in method: enable **Google** and **Email link**.
 2. Add your Vercel domain under **Authorized domains**.
-3. Set server env: `FIREBASE_PROJECT_ID`, service account creds, plus **`FIREBASE_WEB_API_KEY`** and **`FIREBASE_WEB_APP_ID`** (from Project settings → Web app). Optional: `FIREBASE_AUTH_DOMAIN`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`.
-4. Users tap **🔐** in the header to sign in; preferences, saves, and profile edits persist server-side instead of only in `localStorage`.
+3. Set server env: `FIREBASE_PROJECT_ID`, service account creds, plus **`FIREBASE_WEB_API_KEY`** and **`FIREBASE_WEB_APP_ID`** (Project settings → Web app). Optional: `FIREBASE_AUTH_DOMAIN`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`.
+4. Users tap **🔐** in the header; preferences, saves, and profile edits persist server-side instead of only in `localStorage`.
 
-Telegram Mini App users still authenticate with `initData` as before.
+The Telegram **bot** can still run for alerts and chat; the web catalog no longer uses Telegram Mini App `initData`.
 
 ## Setup
 

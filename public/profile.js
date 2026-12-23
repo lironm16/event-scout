@@ -1,10 +1,8 @@
-/* Profile editor Mini App — profile.js */
+/* Profile editor — profile.js */
 (function () {
   "use strict";
 
-  const API_PREFIX = "/miniapp";
-  const tg = window.Telegram?.WebApp || null;
-  let INIT_DATA = "";
+  const API_PREFIX = window.EventScoutCatalogAuth?.API_PREFIX || "/api";
   let STATE = null; // working copy of payload.profile
   let OPTIONS = null;
   let removedLabels = [];
@@ -13,44 +11,13 @@
   let pristinePayload = null; // deep clone of the last-loaded payload (for cancel)
   let baselineSig = "";       // signature of the pristine savable state (for dirty)
 
-  // ── init data (same bootstrap as the catalog app) ─────────────────
-  function parseInitDataFromLocation() {
-    for (const raw of [location.hash.slice(1), location.search.slice(1)]) {
-      if (!raw) continue;
-      const data = new URLSearchParams(raw).get("tgWebAppData");
-      if (data) return data;
-    }
-    return "";
-  }
-  function readInitData() {
-    if (tg) {
-      try { tg.ready(); tg.expand(); } catch (_) {}
-      return tg.initData || parseInitDataFromLocation();
-    }
-    return parseInitDataFromLocation();
-  }
-  // Telegram's SDK may not have populated tg.initData on the very first
-  // tick (especially right after a tunnel redirect). Poll briefly before
-  // giving up, exactly like the catalog (ensureInitData).
-  async function ensureInitData(maxWaitMs = 1500) {
-    if (window.EventScoutCatalogAuth?.ensureInitData) {
-      return window.EventScoutCatalogAuth.ensureInitData(maxWaitMs);
-    }
-    const deadline = Date.now() + maxWaitMs;
-    do {
-      const v = readInitData();
-      if (v) return v;
-      await new Promise((r) => setTimeout(r, 60));
-    } while (Date.now() < deadline);
-    return readInitData();
-  }
-
   const doFetch = (...a) => (window.apiFetch || fetch)(...a);
 
   async function catalogSessionReady() {
-    INIT_DATA = await ensureInitData();
-    if (INIT_DATA) return true;
-    return Boolean(await window.EventScoutCatalogAuth?.hasSession?.());
+    await window.EventScoutCatalogAuth?.ensureSession?.();
+    if (await window.EventScoutCatalogAuth?.hasSession?.()) return true;
+    window.EventScoutCatalogAuth?.openSignInSheet?.();
+    return false;
   }
 
   // ── tiny DOM helpers ──────────────────────────────────────────────
@@ -294,7 +261,7 @@
       if (q.length < 2) { sug.innerHTML = ""; sug.style.display = "none"; return; }
       acTimer = setTimeout(async () => {
         try {
-          const res = await doFetch(`${API_PREFIX}/places?${new URLSearchParams({ initData: INIT_DATA, q })}`);
+          const res = await doFetch(`${API_PREFIX}/places?${new URLSearchParams({ q })}`);
           const list = (await res.json()).suggestions || [];
           sug.innerHTML = "";
           if (!list.length) { sug.style.display = "none"; return; }
@@ -468,7 +435,7 @@
     if (!LABELS_CACHE) {
       listWrap.textContent = "טוען…";
       try {
-        const res = await doFetch(`${API_PREFIX}/labels?${new URLSearchParams({ initData: INIT_DATA })}`);
+        const res = await doFetch(`${API_PREFIX}/labels?${new URLSearchParams()}`);
         LABELS_CACHE = (await res.json()).labels || [];
       } catch (_) { LABELS_CACHE = []; }
     }
@@ -614,7 +581,7 @@
       const res = await doFetch(`${API_PREFIX}/profile`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: INIT_DATA, patch: buildPatch() }),
+        body: JSON.stringify({ patch: buildPatch() }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
       const updated = await res.json();
@@ -712,7 +679,7 @@
       return;
     }
     try {
-      const res = await doFetch(`${API_PREFIX}/profile?${new URLSearchParams({ initData: INIT_DATA })}`);
+      const res = await doFetch(`${API_PREFIX}/profile?${new URLSearchParams()}`);
       if (!res.ok) throw new Error(res.status);
       const payload = await res.json();
       writeProfileCache(payload);

@@ -1,4 +1,4 @@
-/* Firebase Auth for standalone web (not Telegram Mini App). */
+/* Firebase Auth — standalone web site (Event Scout catalog). */
 (function () {
   "use strict";
 
@@ -6,23 +6,12 @@
   let config = null;
   let readyPromise = null;
 
-  function isTelegramContext() {
-    const tg = window.Telegram?.WebApp;
-    if (tg?.initData) return true;
-    for (const raw of [window.location.hash.slice(1), window.location.search.slice(1)]) {
-      if (!raw) continue;
-      if (new URLSearchParams(raw).get("tgWebAppData")) return true;
-    }
-    return false;
-  }
-
   async function loadConfig() {
     const res = await fetch("/api/auth/config", { cache: "no-store" });
     return res.json();
   }
 
   async function initFirebase() {
-    if (isTelegramContext()) return { enabled: false, telegram: true };
     config = await loadConfig();
     if (!config?.enabled || typeof firebase === "undefined") return { enabled: false };
     if (!firebase.apps.length) firebase.initializeApp(config.firebase);
@@ -92,7 +81,6 @@
 
   window.EventScoutWebAuth = {
     ready,
-    isTelegramContext,
     getIdToken,
     signInWithGoogle,
     sendSignInLink,

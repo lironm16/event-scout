@@ -1,16 +1,7 @@
 (function () {
-  const tg = window.Telegram?.WebApp || null;
-  try { tg?.ready(); tg?.expand(); } catch (_) {}
-  const API_PREFIX = "/miniapp";
-
-  function parseInitDataFromLocation() {
-    for (const raw of [location.hash.slice(1), location.search.slice(1)]) {
-      const v = new URLSearchParams(raw).get("tgWebAppData");
-      if (v) return v;
-    }
-    return "";
-  }
-  let INIT_DATA = (tg && tg.initData) || parseInitDataFromLocation() || "";
+  "use strict";
+  const API_PREFIX = window.EventScoutCatalogAuth?.API_PREFIX || "/api";
+  const doFetch = (...a) => (window.apiFetch || fetch)(...a);
 
   const qs = new URLSearchParams(location.search);
   const eventId = qs.get("ev") || qs.get("eventId");
@@ -52,7 +43,7 @@
 
   async function loadEvent() {
     try {
-      const r = await fetch(`${API_PREFIX}/event?${new URLSearchParams({ initData: INIT_DATA, id: eventId, noseries: "1", includeArchived: "1" })}`);
+      const r = await doFetch(`${API_PREFIX}/event?${new URLSearchParams({ id: eventId, noseries: "1", includeArchived: "1" })}`);
       const ev = (await r.json()).event;
       if (ev) {
         $("rvEventName").textContent = ev.name || "האירוע";
@@ -65,7 +56,7 @@
 
   async function loadReviews() {
     try {
-      const r = await fetch(`${API_PREFIX}/reviews?${new URLSearchParams({ initData: INIT_DATA, eventId })}`);
+      const r = await doFetch(`${API_PREFIX}/reviews?${new URLSearchParams({ eventId })}`);
       const agg = await r.json();
       if (agg.mine) { chosen = agg.mine.stars; paintStars(chosen); if (agg.mine.note) $("rvNote").value = agg.mine.note; }
       renderOthers(agg);
@@ -73,24 +64,23 @@
   }
 
   document.querySelectorAll(".rv-star").forEach((s) => {
-    s.addEventListener("click", () => { chosen = Number(s.dataset.v); paintStars(chosen); try { tg?.HapticFeedback?.selectionChanged?.(); } catch (_) {} });
+    s.addEventListener("click", () => { chosen = Number(s.dataset.v); paintStars(chosen); });
   });
 
   $("rvSubmit").addEventListener("click", async () => {
     if (chosen < 1) return;
     $("rvSubmit").disabled = true;
     try {
-      const r = await fetch(`${API_PREFIX}/review`, {
+      const r = await doFetch(`${API_PREFIX}/review`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: INIT_DATA, eventId, stars: chosen, note: $("rvNote").value.trim() }),
+        body: JSON.stringify({ eventId, stars: chosen, note: $("rvNote").value.trim() }),
       });
       if (!r.ok) throw new Error(r.status);
       const agg = await r.json();
       renderOthers(agg);
-      try { tg?.HapticFeedback?.notificationOccurred?.("success"); } catch (_) {}
       toast("✅ תודה על הדירוג!");
     } catch (err) {
-      const msg = /401/.test(String(err.message)) ? "פג תוקף — סגרי ופתחי מחדש" : "השליחה נכשלה — נסי שוב";
+      const msg = /401/.test(String(err.message)) ? "התחברו מחדש" : "השליחה נכשלה — נסי שוב";
       toast(msg);
       $("rvSubmit").disabled = false;
     }
@@ -98,15 +88,17 @@
 
   $("rvClose").addEventListener("click", (e) => {
     e.preventDefault();
-    try { tg?.close?.(); } catch (_) {}
-    location.href = "index.html" + location.search + location.hash;
+    history.length > 1 ? history.back() : (location.href = "/");
   });
-  try { tg?.BackButton?.show?.(); tg?.BackButton?.onClick?.(() => { try { tg.close(); } catch (_) {} }); } catch (_) {}
 
-  (async () => {
-    if (!eventId) { $("rvLoading").textContent = "לא צוין אירוע."; return; }
-    await Promise.all([loadEvent(), loadReviews()]);
-    $("rvLoading").hidden = true;
-    $("rvBody").hidden = false;
-  })();
+  async function init() {
+    await window.EventScoutCatalogAuth?.ensureSession?.();
+    if (!(await window.EventScoutCatalogAuth?.hasSession?.())) {
+      toast("התחברו בדף הראשי (🔐)");
+      return;
+    }
+    await loadEvent();
+    await loadReviews();
+  }
+  void window.EventScoutWebAuth?.ready?.().then(init);
 })();

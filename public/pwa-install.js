@@ -98,7 +98,7 @@
     const btn = document.getElementById("pwaInstallBtn");
     if (!btn) return;
     const installed = isStandalone() || localStorage.getItem("es-pwa-installed") === "1";
-    btn.hidden = installed || (typeof window.Telegram?.WebApp?.initData === "string" && window.Telegram.WebApp.initData);
+    btn.hidden = installed;
   }
 
   function wire() {
