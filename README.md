@@ -38,6 +38,10 @@ Health: `GET /health` on Railway `PORT`.
 
 **One-off:** `npm run check` locally with Firebase in `.env`.
 
+### Map view
+
+The catalog map uses **Leaflet + OpenStreetMap** (no Google Maps key for tiles). Pins need event coordinates from scraping/geocoding. Optional **`GOOGLE_PLACES_API_KEY`** on Vercel and Railway improves venue geocoding (more pins); without it, Nominatim/Gemini fallbacks still run.
+
 ### Web push (optional)
 
 `npx web-push generate-vapid-keys` → `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` on **Vercel**. Users tap 🔔 after sign-in.
