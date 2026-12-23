@@ -242,7 +242,7 @@
   }
   let userHome = null; // { lat, lng, address } from the profile — distance/nav
   const eventsById = new Map(); // id → serialized event (for related lookups)
-  let catalogScope = "all";     // "me" (בשבילי) | "all" (כללי)
+  let catalogScope = "me";      // "me" (בשבילי) | "all" (כללי)
 
   // Server-side search state (sent to /api/events, which runs the bot's
   // full search engine). Light client refinement (type/tag/free-text) still
@@ -257,7 +257,7 @@
     proximity: false,
     available_only: false,
     unseen_only: false,
-    ignore_profile: true, // default כללי — full catalog; turn on ✨ בשבילי to narrow
+    ignore_profile: false, // "כללי" when true via scope toggle
   };
   let lastWindowLabel = null;
   let lastCanExtend = false;

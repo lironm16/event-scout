@@ -22,7 +22,8 @@
     "dev": "./dev.sh",
     "dev:stop": "./dev.sh stop",
     "test:pwa": "node --test lib/pwa-manifest.test.js",
-    "export-catalog": "node jobs/exportCatalogCsv.js"
+    "export-catalog": "node jobs/exportCatalogCsv.js",
+    "backfill-access-open": "node jobs/backfillAccessOpen.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
