@@ -10,7 +10,7 @@ Monitors Smarticket events, syncs ticket data, and alerts families via Telegram 
 
 ### Deploy web catalog on Vercel
 
-The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect the GitHub repo; set the same env vars as Railway for Supabase/Firebase, Gemini, VAPID keys, etc. The catalog is served at `/` and `/miniapp` (Telegram Mini App path unchanged).
+The repo includes `vercel.json` + `api/index.js` (Express serverless). Connect the GitHub repo, set **Framework preset: Node / Other** (not Container). Add Firebase (and any DB) env vars in the Vercel dashboard. The catalog is at `/`; APIs at `/api/*` (`/miniapp/*` is a legacy alias).
 
 ### Web sign-in (sync profile & saved events across devices)
 
@@ -57,48 +57,30 @@ create table events (
 npm run check
 ```
 
-## Test bot vs Production bot
+## Hosting split (Vercel + bot)
 
-Two independent Telegram bots run from this one codebase — a **test** bot and a
-**production** bot. The split is entirely env-var driven; there are no
-code branches per environment.
+| Piece | Where | Notes |
+|--------|--------|--------|
+| **Web catalog + `/api` + Google OAuth callback** | **Vercel** | `api/index.js`, env vars in Vercel project settings |
+| **Telegram bot** (optional) | Any **long-running** Node host, or local | `npm run bot` — **not** Vercel serverless (Telegraf long-polling) |
 
-Per-environment env vars:
+**Bot env when the site is on Vercel:**
+
+- `SITE_URL=https://<your-app>.vercel.app` — menu button + newsletter links
+- `SKIP_EMBEDDED_HTTP=1` — do not bind `PORT` in the bot process (HTTP lives on Vercel)
+- Same Firestore/Supabase + `TELEGRAM_TOKEN` as needed for alerts
+
+**Test vs production bots** — two `@BotFather` tokens, env-only (no code branches):
 
 | Var | Production | Test |
 |---|---|---|
-| `TELEGRAM_TOKEN` | prod bot token (@BotFather) | test bot token |
-| `MINIAPP_URL` | `https://<prod-host>/miniapp` | `https://<test-host>/miniapp` |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | prod project | **separate** test project (recommended — otherwise test actions mutate prod profiles/watches) |
+| `TELEGRAM_TOKEN` | prod token | test token |
+| `SITE_URL` | prod Vercel URL | test preview URL or shared prod URL |
 
-Recommended Railway setup — **two services**:
+**Rules:**
 
-- **Production service** deploys from `main`, with the prod token + prod
-  `MINIAPP_URL`.
-- **Test service** deploys from `development`, with the test token + test
-  `MINIAPP_URL`.
-
-Workflow: push to `development` → verified on the test bot → merge `development`
-into `main` → goes live on production.
-
-Hard rules / gotchas:
-
-- **One process per token.** Two processes polling the same
-  `TELEGRAM_TOKEN` cause a `409: terminated by other getUpdates` crash.
-  Never run Railway + local on the same token.
-- Each bot's `MINIAPP_URL` host must be registered in **@BotFather →
-  Bot Settings → Mini App / Domain** for THAT bot, or the Mini App won't
-  open / won't receive `initData`.
-- **Shared web deployment (optional):** to avoid a second web deploy, point
-  the test bot's `MINIAPP_URL` at the production host and add the test bot
-  token to **`TELEGRAM_MINIAPP_EXTRA_TOKENS`** (comma-separated) on the
-  production service — `lib/miniAppAuth.js` validates `initData` against
-  every listed token. (Trade-off: the test bot then uses prod code + prod
-  DB for the Mini App.)
-- **Local dev:** `bot/telegramBot.js` loads `.env.local` before `.env`, so
-  put the test token + a tunnel `MINIAPP_URL` in `.env.local`. The Mini App
-  needs HTTPS + a @BotFather-registered domain (e.g. cloudflared/ngrok) —
-  `localhost` won't inject `initData`.
+- **One `getUpdates` poll per token.** Never run two processes with the same `TELEGRAM_TOKEN` (409 conflict).
+- **Local dev:** `.env.local` overrides `.env`. Full stack locally: leave `SKIP_EMBEDDED_HTTP` unset and use `dev.sh` (ngrok) or `vercel dev` for the web half.
 
 ## Newsletter + Google Calendar
 
@@ -130,14 +112,13 @@ To enable the "📅 הוסיפי ליומן" bulk action in the newsletter:
    - Enable the **Google Calendar API**.
    - Create an **OAuth 2.0 Client ID** (type: Web application).
    - Add an **Authorized redirect URI** matching your deployment:
-     - Production (Railway): `https://<your-app>.up.railway.app/oauth/google/callback`
-     - Local dev (via ngrok / cloudflared): `https://<your-tunnel>/oauth/google/callback`
-2. Set the three env vars in `.env` (or Railway variables):
+     - Vercel: `https://<your-app>.vercel.app/oauth/google/callback`
+     - Local embedded server: `http://localhost:3000/oauth/google/callback` (or ngrok URL)
+2. Set on **Vercel** (or local `.env` if not using Vercel for OAuth):
    - `GOOGLE_OAUTH_CLIENT_ID`
    - `GOOGLE_OAUTH_CLIENT_SECRET`
    - `GOOGLE_OAUTH_REDIRECT_URI`
-3. Restart the bot. `lib/oauthServer.js` will boot on `$PORT` (Railway
-   provides this automatically; local default is `3000`).
+3. With the site on Vercel, OAuth runs there automatically — no bot restart needed for the callback URL.
 4. In Telegram: `/connect_calendar` → tap the **Google התחברות** button
    → grant access. The bot replies with a ✅ confirmation once tokens
    land.

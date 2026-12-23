@@ -3,7 +3,7 @@
 // Without `override: true` a `TELEGRAM_TOKEN` already set in your shell
 // would win over .env.local and your local bot would race the
 // production polling. Then load .env as a fallback for everything
-// .env.local didn't cover. Railway has neither file and injects vars
+// .env.local didn't cover. Production hosts inject vars at runtime.
 // directly, so this is a no-op there.
 require("dotenv").config({
   path: require("path").resolve(__dirname, "..", ".env.local"),
@@ -8854,15 +8854,18 @@ bot.action(/^tint:(.+)$/, async (ctx) => {
 // ──────────────────────────────────────────────────────────────────────────
 console.log("[Bot] Starting...");
 
-// Railway (and browsers hitting /miniapp) probe $PORT immediately. The
-// HTTP server must listen before Telegram long-polling connects — otherwise
-// deploy health checks fail with "Application failed to respond" while
-// runCleanup() or getMe() are still in flight.
-try {
-  const oauthServer = require("../lib/oauthServer");
-  oauthServer.start({ bot });
-} catch (err) {
-  console.error("[Bot] Express server failed to start:", err.message);
+// HTTP (catalog, OAuth callback) is served on Vercel when SKIP_EMBEDDED_HTTP=1.
+// Local full-stack dev: leave SKIP_EMBEDDED_HTTP unset so Express listens on PORT.
+const skipHttp = /^(1|true|yes)$/i.test(String(process.env.SKIP_EMBEDDED_HTTP || ""));
+if (skipHttp) {
+  console.log("[Bot] SKIP_EMBEDDED_HTTP — web/OAuth served elsewhere (e.g. Vercel)");
+} else {
+  try {
+    const oauthServer = require("../lib/oauthServer");
+    oauthServer.start({ bot });
+  } catch (err) {
+    console.error("[Bot] Express server failed to start:", err.message);
+  }
 }
 
 runCleanup()
@@ -8925,29 +8928,24 @@ runCleanup()
           .then(() => console.log("[Bot] Slash-command menu cleared"))
           .catch((err) => console.warn(`[Bot] setMyCommands failed: ${err.message}`));
 
-        // Register the Mini App as the bot's Menu Button — appears as a
-        // persistent "📅 קטלוג אירועים" button at the bottom of every chat.
-        // Only registers when MINIAPP_URL is configured (set this to the
-        // public URL of the deployed service + /miniapp, e.g.
-        // https://your-service.up.railway.app/miniapp).
-        const miniAppUrl = getMiniAppCatalogUrl();
-        if (miniAppUrl) {
+        // Menu button → public web catalog (SITE_URL on Vercel).
+        const catalogUrl = getMiniAppCatalogUrl();
+        if (catalogUrl) {
           bot.telegram
             .setChatMenuButton({
               menu_button: {
                 type: "web_app",
                 text: "📅 קטלוג אירועים",
-                web_app: { url: miniAppUrl },
+                web_app: { url: catalogUrl },
               },
             })
-            .then(() => console.log(`[Bot] Mini App menu button set → ${miniAppUrl}`))
+            .then(() => console.log(`[Bot] Catalog menu button set → ${catalogUrl}`))
             .catch((err) =>
               console.warn(`[Bot] setChatMenuButton failed: ${err.message}`),
             );
         } else {
           console.log(
-            "[Bot] MINIAPP_URL not set — Mini App menu button skipped. " +
-              "Set MINIAPP_URL to enable the catalog button.",
+            "[Bot] SITE_URL not set — catalog menu button skipped.",
           );
         }
       })

@@ -13,14 +13,14 @@
 #         ./dev.sh stop     # stop a previously running bot + ngrok
 #
 # NOTE: a 409 that PERSISTS even after a clean start means ANOTHER machine is
-# polling the same bot token (e.g. a Railway deployment). Stop that one.
+# polling the same bot token (e.g. another hosted bot). Stop that one.
 
 set -uo pipefail
 cd "$(dirname "$0")"
 
 NGROK_DOMAIN="amaze-matrimony-hardwood.ngrok-free.dev"
 PORT=3000
-MINIAPP_URL="https://${NGROK_DOMAIN}/miniapp"
+SITE_URL="https://${NGROK_DOMAIN}"
 
 kill_all() {
   pkill -TERM -f "telegramBot" 2>/dev/null || true
@@ -37,18 +37,19 @@ fi
 echo "[dev] clearing any stale bot/ngrok…"
 kill_all
 
-# 2) ensure MINIAPP_URL is set in .env.local
-if grep -q '^MINIAPP_URL=' .env.local 2>/dev/null; then
-  python3 - "$MINIAPP_URL" <<'PY'
+# 2) ensure SITE_URL is set in .env.local (local embedded HTTP on PORT)
+if grep -q '^SITE_URL=' .env.local 2>/dev/null; then
+  python3 - "$SITE_URL" <<'PY'
 import re,sys
 url=sys.argv[1]; p=".env.local"; s=open(p).read()
-s=re.sub(r'(?m)^MINIAPP_URL=.*$', f'MINIAPP_URL={url}', s)
+s=re.sub(r'(?m)^SITE_URL=.*$', f'SITE_URL={url}', s)
 open(p,"w").write(s)
 PY
 else
-  echo "MINIAPP_URL=${MINIAPP_URL}" >> .env.local
+  echo "SITE_URL=${SITE_URL}" >> .env.local
 fi
-echo "[dev] MINIAPP_URL = ${MINIAPP_URL}"
+grep -q '^SKIP_EMBEDDED_HTTP=' .env.local 2>/dev/null || echo 'SKIP_EMBEDDED_HTTP=0' >> .env.local
+echo "[dev] SITE_URL = ${SITE_URL}"
 
 # 3) start ngrok in the background (its own log file)
 echo "[dev] starting ngrok on ${NGROK_DOMAIN}…"
