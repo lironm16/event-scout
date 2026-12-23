@@ -15,7 +15,10 @@
 
   async function catalogSessionReady() {
     await window.EventScoutCatalogAuth?.ensureSession?.();
-    if (await window.EventScoutCatalogAuth?.hasSession?.()) return true;
+    if (await window.EventScoutCatalogAuth?.hasSession?.()) {
+      window.EventScoutCatalogAuth?.closeSignInSheet?.();
+      return true;
+    }
     window.EventScoutCatalogAuth?.openSignInSheet?.();
     return false;
   }

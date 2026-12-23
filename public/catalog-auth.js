@@ -5,11 +5,13 @@
   const API_PREFIX = "/api";
 
   async function ensureSession() {
+    await window.EventScoutWebAuth?.ready?.();
     await window.EventScoutWebAuth?.completeEmailLinkIfPresent?.();
     return hasSession();
   }
 
   async function hasSession() {
+    await window.EventScoutWebAuth?.ready?.();
     const token = await window.EventScoutWebAuth?.getIdToken?.();
     return Boolean(token);
   }
@@ -66,6 +68,7 @@
       const signed = await hasSession();
       if (btn) btn.hidden = signed;
       if (outBtn) outBtn.hidden = !signed;
+      if (signed) closeSignInSheet();
     };
 
     btn?.addEventListener("click", openSignInSheet);
@@ -74,14 +77,16 @@
     outBtn?.addEventListener("click", () => {
       void window.EventScoutWebAuth?.signOut?.().then(() => window.location.reload());
     });
-    google?.addEventListener("click", () => {
-      void window.EventScoutWebAuth?.signInWithGoogle?.()
+    const afterPopupSignIn = (promise) => {
+      void promise
         .then(() => {
           closeSignInSheet();
           window.location.reload();
         })
         .catch((e) => alert(e.message || "התחברות נכשלה"));
-    });
+    };
+    google?.addEventListener("click", () => afterPopupSignIn(window.EventScoutWebAuth?.signInWithGoogle?.()));
+    facebook?.addEventListener("click", () => afterPopupSignIn(window.EventScoutWebAuth?.signInWithFacebook?.()));
     emailBtn?.addEventListener("click", () => {
       const email = (emailInput?.value || "").trim();
       if (!email) return alert("הזינו אימייל");
@@ -109,6 +114,7 @@
     apiFetch,
     catalogAuthErrorMessage,
     openSignInSheet,
+    closeSignInSheet,
     API_PREFIX,
   };
 

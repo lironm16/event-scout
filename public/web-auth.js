@@ -18,6 +18,13 @@
     auth = firebase.auth();
     auth.useDeviceLanguage();
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    // Wait until persisted session is restored (avoid false "logged out" on first paint).
+    await new Promise((resolve) => {
+      const unsub = auth.onAuthStateChanged(() => {
+        unsub();
+        resolve();
+      });
+    });
     return { enabled: true, auth };
   }
 
